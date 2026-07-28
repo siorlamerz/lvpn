@@ -7,8 +7,8 @@ import (
 	"os"
 	"strings"
 
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // provisionRequest - что нужно знать, чтобы выписать готовый конфиг клиента.

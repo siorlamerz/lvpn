@@ -19,7 +19,7 @@ import (
 
 	"github.com/quic-go/quic-go"
 
-	"github.com/statamirov/lvpn/proto"
+	"github.com/siorlamerz/lvpn/proto"
 )
 
 // MaxIdleTimeout - через сколько тишины QUIC признаёт соединение мёртвым.

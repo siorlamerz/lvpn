@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"os"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // Config - конфигурация клиента.

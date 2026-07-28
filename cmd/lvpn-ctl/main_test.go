@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/statamirov/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
 )
 
 func TestParseCommand(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // registry - список доступа из двух источников.

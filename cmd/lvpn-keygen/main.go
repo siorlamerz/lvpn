@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 func main() {

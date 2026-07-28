@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 func testConfig(t *testing.T) Config {

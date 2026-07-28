@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 func testKey(t *testing.T) (noise.PrivateKey, noise.PublicKey) {

@@ -23,9 +23,9 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/statamirov/lvpn/client"
-	"github.com/statamirov/lvpn/device"
-	"github.com/statamirov/lvpn/netconf"
+	"github.com/siorlamerz/lvpn/client"
+	"github.com/siorlamerz/lvpn/device"
+	"github.com/siorlamerz/lvpn/netconf"
 )
 
 func main() {

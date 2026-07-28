@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // fakeServer подменяет обмен с сервером, чтобы проверить сборку конфигурации

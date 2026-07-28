@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // Здесь проверяется сценарий выдачи конфигурации целиком: сводка отдаёт

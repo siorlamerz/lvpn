@@ -15,9 +15,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/statamirov/lvpn/client"
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/internal/server"
+	"github.com/siorlamerz/lvpn/client"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/internal/server"
 )
 
 func main() {

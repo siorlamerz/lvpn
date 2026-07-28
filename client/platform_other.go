@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/statamirov/lvpn/device"
-	"github.com/statamirov/lvpn/netconf"
+	"github.com/siorlamerz/lvpn/device"
+	"github.com/siorlamerz/lvpn/netconf"
 )
 
 // На платформах без встроенной поддержки устройство и настройку сети даёт

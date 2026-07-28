@@ -10,7 +10,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/statamirov/lvpn/client"
+	"github.com/siorlamerz/lvpn/client"
 )
 
 func main() {

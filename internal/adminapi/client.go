@@ -9,9 +9,9 @@ import (
 
 	"github.com/quic-go/quic-go"
 
-	"github.com/statamirov/lvpn/noise"
-	"github.com/statamirov/lvpn/proto"
-	"github.com/statamirov/lvpn/transport"
+	"github.com/siorlamerz/lvpn/noise"
+	"github.com/siorlamerz/lvpn/proto"
+	"github.com/siorlamerz/lvpn/transport"
 )
 
 const dialTimeout = 15 * time.Second

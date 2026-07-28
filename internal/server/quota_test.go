@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 func TestQuotaExceeded(t *testing.T) {

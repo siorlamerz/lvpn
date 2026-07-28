@@ -1,4 +1,4 @@
-module github.com/statamirov/lvpn
+module github.com/siorlamerz/lvpn
 
 go 1.25.9
 

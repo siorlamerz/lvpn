@@ -14,13 +14,13 @@ import (
 
 	"github.com/quic-go/quic-go"
 
-	"github.com/statamirov/lvpn/device"
-	"github.com/statamirov/lvpn/internal/adminapi"
-	"github.com/statamirov/lvpn/ipx"
-	"github.com/statamirov/lvpn/netconf"
-	"github.com/statamirov/lvpn/noise"
-	"github.com/statamirov/lvpn/proto"
-	"github.com/statamirov/lvpn/transport"
+	"github.com/siorlamerz/lvpn/device"
+	"github.com/siorlamerz/lvpn/internal/adminapi"
+	"github.com/siorlamerz/lvpn/ipx"
+	"github.com/siorlamerz/lvpn/netconf"
+	"github.com/siorlamerz/lvpn/noise"
+	"github.com/siorlamerz/lvpn/proto"
+	"github.com/siorlamerz/lvpn/transport"
 )
 
 // handshakeTimeout ограничивает время от установки соединения до готовой сессии.

@@ -710,7 +710,7 @@ WireGuard: он делает то же самое, но прошёл аудит.
 Ядро клиента - обычная библиотека Go. Подключается как зависимость:
 
 ```sh
-go get github.com/statamirov/lvpn/client
+go get github.com/siorlamerz/lvpn/client
 ```
 
 ### Что переносимо, а что нет

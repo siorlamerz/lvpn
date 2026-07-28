@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/statamirov/lvpn/noise"
+	"github.com/siorlamerz/lvpn/noise"
 )
 
 // Role определяет полномочия пира.

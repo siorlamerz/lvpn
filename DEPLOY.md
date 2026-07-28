@@ -301,12 +301,14 @@ journalctl -u lvpn -f
 SNI, а это заметный признак для DPI. Значение лучше держать таким же, как
 `tls_server_name` на сервере.
 
-Установите:
+Установите. `lvpn-ctl` здесь нужен, если ключ этой машины прописан в
+`peers` сервера: тогда ею можно управлять доступом удалённо, не заходя
+на сервер по SSH.
 
 ```sh
 sudo install -d -m 0700 /etc/lvpn
 sudo install -m 0600 client.json /etc/lvpn/client.json
-sudo install -m 0755 bin/lvpn-client bin/lvpn-keygen /usr/local/bin/
+sudo install -m 0755 bin/lvpn-client bin/lvpn-ctl bin/lvpn-keygen /usr/local/bin/
 ```
 
 ### Шаг 10. Первое подключение

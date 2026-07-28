@@ -512,8 +512,13 @@ if sudo test -f "$LOCAL_CONF_DIR/client.json"; then
     warn "прежний конфиг сохранён: $BACKUP"
 fi
 sudo install -m 0600 "$WORKDIR/client.json" "$LOCAL_CONF_DIR/client.json"
-sudo install -m 0755 "$WORKDIR/bin/lvpn-client" "$WORKDIR/bin/lvpn-keygen" /usr/local/bin/
+sudo install -m 0755 \
+    "$WORKDIR/bin/lvpn-client" \
+    "$WORKDIR/bin/lvpn-ctl" \
+    "$WORKDIR/bin/lvpn-keygen" \
+    /usr/local/bin/
 ok "клиент установлен, конфигурация в $LOCAL_CONF_DIR/client.json"
+ok "lvpn-ctl и lvpn-keygen поставлены — этой машиной можно управлять доступом"
 
 if (( CLIENT_SERVICE )); then
     sudo tee /etc/systemd/system/lvpn-client.service >/dev/null <<UNIT
@@ -557,12 +562,17 @@ $( ((CLIENT_SERVICE)) || cat <<'HINT'
       sudo lvpn-client -config /etc/lvpn/client.json
 
 HINT
-)    Управление доступом (на сервере):
-      lvpn-ctl status
-      lvpn-ctl peer list
+)    Управление доступом отсюда, не заходя на сервер
+    (ключ этой машины прописан администратором, VPN-клиент запускать не нужно):
+      lvpn-ctl -remote $LOCAL_CONF_DIR/client.json status
+      lvpn-ctl -remote $LOCAL_CONF_DIR/client.json peer list
 
-    Выдать готовый конфиг новому устройству (на сервере):
-      lvpn-ctl peer new -name телефон -endpoint $REMOTE_HOST:$VPN_PORT -o телефон.json
+    Выдать готовый конфиг новому устройству:
+      lvpn-ctl -remote $LOCAL_CONF_DIR/client.json \
+        peer new -name телефон -endpoint $REMOTE_HOST:$VPN_PORT -o телефон.json
+
+    То же самое с самого сервера — через локальный сокет, без -remote:
+      lvpn-ctl status
 
     Добавить ещё одну клиентскую машину — запустите этот же скрипт на ней:
       ./deploy.sh -H $REMOTE_HOST${USE_PASSWORD:+ -p}

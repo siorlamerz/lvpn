@@ -1,0 +1,32 @@
+{
+  "listen": ":443",
+  "private_key": "ЗАМЕНИТЬ-приватным-ключом-сервера-из-lvpn-keygen",
+  "tls_server_name": "vpn.example.com",
+
+  "subnet": "10.9.0.0/24",
+  "address": "10.9.0.1",
+  "mtu": 1200,
+
+  "setup_nat": true,
+  "egress_interface": "eth0",
+  "allow_peer_to_peer": true,
+
+  "dns": ["1.1.1.1", "8.8.8.8"],
+
+  "peer_store": "/var/lib/lvpn/peers.json",
+  "admin_socket": "/run/lvpn/admin.sock",
+
+  "_комментарий_peers": "Пиры отсюда получают роль администратора: они вправе управлять доступом по туннелю. Обычных пользователей добавляйте через lvpn-ctl — они лягут в peer_store и подключатся без перезапуска.",
+  "peers": [
+    {
+      "name": "laptop",
+      "public_key": "ЗАМЕНИТЬ-публичным-ключом-администратора",
+      "address": "10.9.0.10"
+    },
+    {
+      "name": "phone",
+      "public_key": "ЗАМЕНИТЬ-публичным-ключом-второго-устройства",
+      "role": "user"
+    }
+  ]
+}

@@ -1,0 +1,618 @@
+// Package client реализует клиентскую половину туннеля: держит QUIC-соединение
+// с сервером, проводит рукопожатие Noise и перекладывает пакеты между TUN и сетью.
+package client
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"time"
+
+	"github.com/quic-go/quic-go"
+
+	"github.com/statamirov/lvpn/device"
+	"github.com/statamirov/lvpn/ipx"
+	"github.com/statamirov/lvpn/netconf"
+	"github.com/statamirov/lvpn/noise"
+	"github.com/statamirov/lvpn/proto"
+	"github.com/statamirov/lvpn/transport"
+)
+
+const (
+	dialTimeout      = 15 * time.Second
+	handshakeTimeout = 10 * time.Second
+
+	minBackoff = time.Second
+	maxBackoff = 30 * time.Second
+)
+
+// Options — платформенная обвязка ядра.
+//
+// Оба поля можно не задавать: на Linux ядро само откроет TUN и настроит
+// сеть. Встраивая ядро в приложение на другой платформе, передайте готовое
+// устройство и, если систему настраивает ОС, netconf.Noop.
+type Options struct {
+	// Device — готовое туннельное устройство. Пусто — ядро откроет само.
+	Device device.Device
+	// Network — настройка системной сети. Пусто — платформенная по умолчанию.
+	Network netconf.Configurator
+	// Logger — журнал. Пусто — журнал отключён.
+	Logger *slog.Logger
+}
+
+// Client держит состояние подключения. Устройство создаётся один раз после
+// первого удачного рукопожатия и переживает переподключения: так при обрыве
+// не рушатся маршруты и сокеты приложений.
+type Client struct {
+	cfg Config
+	log *slog.Logger
+
+	dev      device.Device
+	net      netconf.Configurator
+	ownedDev bool // устройство открыли мы, значит нам его и закрывать
+
+	// Предупреждения о настройке не должны повторяться на каждом
+	// переподключении: обрыв связи их не делает новее.
+	warnedSNI bool
+}
+
+// warnOnce пишет предупреждение только при первом срабатывании.
+// Все вызовы идут из Run последовательно, поэтому синхронизация не нужна.
+func (c *Client) warnOnce(flag *bool, msg string, args ...any) {
+	if *flag {
+		return
+	}
+	*flag = true
+	c.log.Warn(msg, args...)
+}
+
+// New создаёт клиента с платформенными настройками по умолчанию.
+func New(cfg Config, log *slog.Logger) *Client {
+	return NewWithOptions(cfg, Options{Logger: log})
+}
+
+// NewWithOptions создаёт клиента, которому устройство и настройку сети
+// задаёт вызывающая сторона. Это точка встраивания ядра в приложение.
+func NewWithOptions(cfg Config, opts Options) *Client {
+	log := opts.Logger
+	if log == nil {
+		log = slog.New(slog.DiscardHandler)
+	}
+
+	network := opts.Network
+	if network == nil {
+		network = defaultConfigurator(log)
+	}
+
+	return &Client{
+		cfg: cfg,
+		log: log,
+		dev: opts.Device,
+		net: network,
+	}
+}
+
+// Run подключается к серверу и держит туннель, переподключаясь при обрывах,
+// пока не отменят контекст.
+func (c *Client) Run(ctx context.Context) error {
+	defer c.cleanup()
+
+	backoff := minBackoff
+	for {
+		start := time.Now()
+		err := c.runSession(ctx)
+
+		if ctx.Err() != nil {
+			return nil
+		}
+		if errors.Is(err, errAuthRejected) {
+			// Сервер нас не признал — повторять бессмысленно, ключ не изменится.
+			return err
+		}
+		c.log.Warn("сессия завершена", "error", err, "uptime", time.Since(start).Truncate(time.Second))
+
+		// Долгая сессия означает, что настройки верные и обрыв случайный,
+		// поэтому отсчёт паузы начинаем заново.
+		if time.Since(start) > time.Minute {
+			backoff = minBackoff
+		}
+
+		c.log.Info("переподключение", "через", backoff)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(backoff):
+		}
+
+		backoff = min(backoff*2, maxBackoff)
+	}
+}
+
+// errAuthRejected отделяет отказ по ключу от временных сетевых ошибок.
+var errAuthRejected = errors.New("client: сервер отклонил ключ")
+
+// session — состояние одного установленного туннеля.
+type session struct {
+	conn    *quic.Conn
+	stream  *quic.Stream
+	keys    *noise.Keyring
+	control *proto.ControlChannel
+	mtu     int
+
+	// acks доставляет подтверждения ротации из controlLoop в rekeyLoop.
+	acks chan rekeyAck
+
+	// chainKey и epoch трогает только rekeyLoop, поэтому блокировка не нужна.
+	chainKey [32]byte
+	epoch    uint8
+}
+
+// rekeyAck — ответ сервера на запрос ротации.
+type rekeyAck struct {
+	epoch     uint8
+	ephemeral noise.PublicKey
+}
+
+func (c *Client) runSession(ctx context.Context) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	dialCtx, dialCancel := context.WithTimeout(ctx, dialTimeout)
+	defer dialCancel()
+
+	tlsConf := transport.ClientTLS(c.cfg.serverName())
+	if tlsConf.ServerName == "" {
+		c.warnOnce(&c.warnedSNI, "подключение по IP: ClientHello уйдёт без SNI, "+
+			"что само по себе выделяет трафик — задайте sni в конфиге")
+	}
+
+	conn, err := quic.DialAddr(dialCtx, c.cfg.Server, tlsConf, transport.QUICConfig())
+	if err != nil {
+		return fmt.Errorf("client: подключение к %s: %w", c.cfg.Server, err)
+	}
+	defer conn.CloseWithError(quic.ApplicationErrorCode(proto.CodeNoError), "")
+
+	sess, cfg, err := c.handshake(ctx, conn)
+	if err != nil {
+		return err
+	}
+	defer sess.stream.Close()
+
+	if err := c.applyConfig(cfg, conn.RemoteAddr()); err != nil {
+		return err
+	}
+
+	c.log.Info("туннель поднят",
+		"interface", c.dev.Name(),
+		"address", cfg.Address,
+		"server", conn.RemoteAddr(),
+		"mtu", cfg.MTU,
+	)
+
+	// Чтение из устройства могло остаться просроченным после прошлой сессии.
+	if err := c.dev.SetReadDeadline(time.Time{}); err != nil && !errors.Is(err, device.ErrDeadlineUnsupported) {
+		return fmt.Errorf("client: сброс дедлайна устройства: %w", err)
+	}
+
+	const loops = 5
+	done := make(chan error, loops)
+	go func() { done <- c.tunLoop(ctx, sess) }()
+	go func() { done <- c.datagramLoop(ctx, sess) }()
+	go func() { done <- c.keepaliveLoop(ctx, sess, cfg.KeepaliveSeconds) }()
+	go func() { done <- c.controlLoop(ctx, sess) }()
+	go func() { done <- c.rekeyLoop(ctx, sess) }()
+
+	err = <-done
+	cancel()
+	// ReceiveDatagram и таймеры снимаются отменой контекста,
+	// управляющий поток — своим дедлайном.
+	// Просроченный дедлайн выбивает цикл чтения из блокирующего Read.
+	// Если устройство дедлайнов не умеет, цикл завершится при закрытии.
+	_ = c.dev.SetReadDeadline(time.Now())
+	_ = sess.stream.SetDeadline(time.Now())
+	for i := 1; i < loops; i++ {
+		<-done
+	}
+
+	return err
+}
+
+func (c *Client) handshake(ctx context.Context, conn *quic.Conn) (*session, proto.HandshakeResponse, error) {
+	var cfg proto.HandshakeResponse
+
+	hsCtx, cancel := context.WithTimeout(ctx, handshakeTimeout)
+	defer cancel()
+
+	// Поток живёт до конца сессии: после рукопожатия по нему идут ротации.
+	stream, err := conn.OpenStreamSync(hsCtx)
+	if err != nil {
+		return nil, cfg, fmt.Errorf("client: открытие управляющего потока: %w", err)
+	}
+
+	deadline, _ := hsCtx.Deadline()
+	_ = stream.SetDeadline(deadline)
+
+	initiator := noise.NewInitiator(c.cfg.PrivateKey, c.cfg.ServerKey, proto.Prologue)
+
+	request, err := proto.EncodeJSON(proto.HandshakeRequest{
+		Version:   proto.Version,
+		Name:      c.cfg.Name,
+		Timestamp: time.Now().Unix(),
+	})
+	if err != nil {
+		return nil, cfg, err
+	}
+
+	msg1, err := initiator.WriteMessage1(request)
+	if err != nil {
+		return nil, cfg, fmt.Errorf("client: формирование рукопожатия: %w", err)
+	}
+	if err := proto.WriteFrame(stream, msg1); err != nil {
+		return nil, cfg, err
+	}
+
+	msg2, err := proto.ReadFrame(stream)
+	if err != nil {
+		// Сервер, отвергнувший ключ, закрывает соединение вместо ответа.
+		if code, ok := applicationErrorCode(err); ok && code == proto.CodeAuthFailed {
+			return nil, cfg, fmt.Errorf("%w: проверьте, что публичный ключ клиента добавлен в peers на сервере", errAuthRejected)
+		}
+		return nil, cfg, fmt.Errorf("client: ответ на рукопожатие: %w", err)
+	}
+
+	payload, epoch, err := initiator.ReadMessage2(msg2)
+	if err != nil {
+		return nil, cfg, fmt.Errorf("client: %w (не тот server_key?)", err)
+	}
+	if err := proto.DecodeJSON(payload, &cfg); err != nil {
+		return nil, cfg, err
+	}
+	if cfg.Version != proto.Version {
+		return nil, cfg, fmt.Errorf("client: сервер говорит на версии %d, мы на %d", cfg.Version, proto.Version)
+	}
+	if !cfg.Address.IsValid() {
+		return nil, cfg, fmt.Errorf("client: сервер не выдал адрес")
+	}
+	if cfg.MTU <= 0 {
+		return nil, cfg, fmt.Errorf("client: сервер прислал некорректный MTU %d", cfg.MTU)
+	}
+
+	// Клиент — инициатор рукопожатия, отсюда направление ключей.
+	dataSend, dataRecv := epoch.DataKeys(true)
+	dataSession, err := noise.NewSession(dataSend, dataRecv, epoch.Index)
+	if err != nil {
+		return nil, cfg, err
+	}
+
+	// Ключи управляющего канала на всю жизнь соединения не меняются.
+	// Ротация нужна дата-плейну, где счёт кадров идёт на миллионы, а по
+	// управляющему каналу за сессию проходят единицы сообщений, и все они
+	// несут лишь эфемерные публичные ключи, которые и так не секрет.
+	ctrlSend, ctrlRecv := epoch.ControlKeys(true)
+	ctrlSession, err := noise.NewSession(ctrlSend, ctrlRecv, 0)
+	if err != nil {
+		return nil, cfg, err
+	}
+
+	// Дедлайн рукопожатия снимаем: дальше поток живёт до конца сессии.
+	if err := stream.SetDeadline(time.Time{}); err != nil {
+		return nil, cfg, fmt.Errorf("client: сброс дедлайна потока: %w", err)
+	}
+
+	return &session{
+		conn:     conn,
+		stream:   stream,
+		keys:     noise.NewKeyring(dataSession),
+		control:  proto.NewControlChannel(stream, ctrlSession),
+		mtu:      cfg.MTU,
+		acks:     make(chan rekeyAck, 1),
+		chainKey: epoch.Next,
+		epoch:    epoch.Index,
+	}, cfg, nil
+}
+
+// applyConfig открывает устройство при первом подключении и приводит
+// системную сеть в соответствие с тем, что выдал сервер.
+func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) error {
+	if c.dev == nil {
+		dev, err := openDevice(c.cfg.TunName, cfg.MTU)
+		if err != nil {
+			return err
+		}
+		c.dev = dev
+		c.ownedDev = true
+	}
+
+	settings := netconf.Settings{
+		Interface:  c.dev.Name(),
+		Address:    cfg.Address,
+		MTU:        cfg.MTU,
+		DNS:        c.cfg.resolvers(cfg.DNS),
+		FullTunnel: c.cfg.FullTunnel,
+	}
+
+	routes := append(append([]netip.Prefix{}, cfg.Routes...), c.cfg.Routes...)
+	for _, route := range routes {
+		// Маршрут по умолчанию нельзя добавить как обычный: он столкнётся
+		// с системным, и ядро молча откажет. Трактуем его как просьбу
+		// поднять полный туннель — тем же приёмом, что и флаг -full-tunnel.
+		if route.Bits() == 0 {
+			if !route.Addr().Is4() {
+				c.log.Warn("маршрут по умолчанию для IPv6 не поддерживается", "route", route)
+				continue
+			}
+			settings.FullTunnel = true
+			continue
+		}
+		settings.Routes = append(settings.Routes, route)
+	}
+
+	if settings.FullTunnel {
+		ip, err := serverIP(serverAddr)
+		if err != nil {
+			return err
+		}
+		settings.ServerIP = ip
+	}
+
+	if len(cfg.DNS) > 0 && len(settings.DNS) == 0 {
+		c.log.Info("резолверы сервера проигнорированы (keep_system_dns)", "dns", cfg.DNS)
+	}
+
+	return c.net.Apply(settings)
+}
+
+// serverIP достаёт адрес сервера из адреса QUIC-соединения.
+func serverIP(addr net.Addr) (netip.Addr, error) {
+	udpAddr, ok := addr.(*net.UDPAddr)
+	if !ok {
+		return netip.Addr{}, fmt.Errorf("client: неожиданный тип адреса сервера %T", addr)
+	}
+	ip, ok := netip.AddrFromSlice(udpAddr.IP)
+	if !ok {
+		return netip.Addr{}, fmt.Errorf("client: не удалось разобрать адрес сервера %s", udpAddr)
+	}
+	return ip.Unmap(), nil
+}
+
+// tunLoop шифрует и отправляет пакеты, которые ядро положило в туннель.
+func (c *Client) tunLoop(ctx context.Context, s *session) error {
+	buf := make([]byte, s.mtu)
+	frame := make([]byte, 0, s.mtu+noise.Overhead)
+
+	for {
+		n, err := c.dev.Read(buf)
+		if err != nil {
+			if ctx.Err() != nil {
+				return context.Canceled
+			}
+			return fmt.Errorf("client: чтение из TUN: %w", err)
+		}
+		if ipx.Version(buf[:n]) == 0 {
+			continue
+		}
+
+		out, err := s.keys.Seal(frame[:0], noise.FrameData, buf[:n])
+		if err != nil {
+			return err
+		}
+		if err := s.conn.SendDatagram(out); err != nil {
+			var tooLarge *quic.DatagramTooLargeError
+			if errors.As(err, &tooLarge) {
+				// Пакет не влез в датаграмму: MTU туннеля выше того, что
+				// реально держит путь. Роняем пакет — так же поступает
+				// маршрутизатор, а хосты подстроятся через Path MTU Discovery.
+				c.log.Debug("пакет не влез в датаграмму",
+					"size", n, "limit", tooLarge.MaxDatagramPayloadSize)
+				continue
+			}
+			return fmt.Errorf("client: отправка датаграммы: %w", err)
+		}
+	}
+}
+
+// datagramLoop расшифровывает пакеты от сервера и отдаёт их ядру.
+func (c *Client) datagramLoop(ctx context.Context, s *session) error {
+	plaintext := make([]byte, 0, s.mtu)
+
+	for {
+		data, err := s.conn.ReceiveDatagram(ctx)
+		if err != nil {
+			if ctx.Err() != nil {
+				return context.Canceled
+			}
+			return fmt.Errorf("client: приём датаграммы: %w", err)
+		}
+
+		kind, packet, err := s.keys.Open(plaintext[:0], data)
+		if err != nil {
+			if errors.Is(err, noise.ErrKeyExpired) {
+				return err
+			}
+			c.log.Debug("кадр отброшен", "error", err)
+			continue
+		}
+		if kind != noise.FrameData {
+			continue
+		}
+		if _, err := c.dev.Write(packet); err != nil {
+			c.log.Debug("не удалось записать пакет в TUN", "error", err)
+		}
+	}
+}
+
+// keepaliveLoop гоняет пустые кадры по дата-плейну. QUIC держит соединение
+// своими PING-кадрами, но они не проверяют, что путь для датаграмм жив;
+// эти кадры заодно обновляют «последнюю активность» пира на сервере.
+func (c *Client) keepaliveLoop(ctx context.Context, s *session, seconds int) error {
+	if seconds <= 0 {
+		seconds = int(transport.KeepAlivePeriod / time.Second)
+	}
+
+	ticker := time.NewTicker(time.Duration(seconds) * time.Second)
+	defer ticker.Stop()
+
+	frame := make([]byte, 0, noise.Overhead)
+	for {
+		select {
+		case <-ctx.Done():
+			return context.Canceled
+		case <-ticker.C:
+			out, err := s.keys.Seal(frame[:0], noise.FrameKeepalive, nil)
+			if err != nil {
+				return err
+			}
+			if err := s.conn.SendDatagram(out); err != nil {
+				return fmt.Errorf("client: отправка keepalive: %w", err)
+			}
+		}
+	}
+}
+
+// controlLoop читает управляющий поток. Единственный читатель потока:
+// он же разбирает подтверждения ротации и передаёт их rekeyLoop.
+func (c *Client) controlLoop(ctx context.Context, s *session) error {
+	for {
+		kind, payload, err := s.control.Receive()
+		if err != nil {
+			if ctx.Err() != nil {
+				return context.Canceled
+			}
+			return fmt.Errorf("client: управляющий поток: %w", err)
+		}
+
+		if kind != noise.FrameRekeyAck {
+			c.log.Debug("неожиданное управляющее сообщение", "kind", kind)
+			continue
+		}
+
+		epoch, ephemeral, err := proto.DecodeRekey(payload)
+		if err != nil {
+			return fmt.Errorf("client: %w", err)
+		}
+		ack := rekeyAck{epoch: epoch}
+		copy(ack.ephemeral[:], ephemeral)
+
+		select {
+		case s.acks <- ack:
+		case <-ctx.Done():
+			return context.Canceled
+		default:
+			// Никто не ждёт подтверждения — значит его не запрашивали.
+			c.log.Debug("подтверждение ротации без запроса", "epoch", epoch)
+		}
+	}
+}
+
+// rekeyLoop раз в период обновляет ключи дата-плейна.
+// Единственный писатель в управляющий поток на стороне клиента.
+func (c *Client) rekeyLoop(ctx context.Context, s *session) error {
+	ticker := time.NewTicker(noise.RekeyAfterTime)
+	defer ticker.Stop()
+
+	// Порог по объёму проверяем чаще таймера: на плотном трафике поколение
+	// вырабатывает ресурс задолго до истечения времени.
+	volume := time.NewTicker(noise.RekeyAfterTime / 10)
+	defer volume.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return context.Canceled
+		case <-ticker.C:
+		case <-volume.C:
+			if s.keys.SentFrames() < noise.RekeyAfterFrames {
+				continue
+			}
+		}
+
+		if err := c.rekey(ctx, s); err != nil {
+			// Без ротации сессия обречена: сервер оборвёт её по истечении
+			// срока жизни поколения. Рвём сами — переподключение дешевле.
+			return fmt.Errorf("client: ротация ключей: %w", err)
+		}
+	}
+}
+
+// rekey проводит одну ротацию: обмен эфемерными ключами и переключение.
+//
+// Порядок шагов важен. Сервер начинает принимать новое поколение сразу
+// после ответа, но продолжает шифровать старым; клиент переключает отправку
+// только получив ответ и подтверждает это отдельным сообщением. Так ни одна
+// сторона не начинает шифровать поколением, которого другая ещё не знает.
+func (c *Client) rekey(ctx context.Context, s *session) error {
+	exchange, err := noise.NewRekeyExchange()
+	if err != nil {
+		return err
+	}
+
+	next := (s.epoch + 1) % noise.MaxEpochs
+	request, err := proto.EncodeRekey(next, exchange.Public[:])
+	if err != nil {
+		return err
+	}
+	if err := s.control.Send(noise.FrameRekeyInit, request); err != nil {
+		return err
+	}
+
+	var ack rekeyAck
+	select {
+	case <-ctx.Done():
+		return context.Canceled
+	case ack = <-s.acks:
+	case <-time.After(handshakeTimeout):
+		return fmt.Errorf("сервер не ответил на запрос ротации")
+	}
+	if ack.epoch != next {
+		return fmt.Errorf("сервер ответил про поколение %d вместо %d", ack.epoch, next)
+	}
+
+	shared, err := exchange.Shared(ack.ephemeral)
+	if err != nil {
+		return err
+	}
+
+	epoch := noise.Ratchet(s.chainKey, shared, next)
+	send, recv := epoch.DataKeys(true)
+	newSession, err := noise.NewSession(send, recv, epoch.Index)
+	if err != nil {
+		return err
+	}
+
+	s.keys.Accept(newSession)
+	if err := s.keys.UseForSending(epoch.Index); err != nil {
+		return err
+	}
+	if err := s.control.Send(noise.FrameRekeyDone, proto.EncodeRekeyDone(epoch.Index)); err != nil {
+		return err
+	}
+
+	s.chainKey = epoch.Next
+	s.epoch = epoch.Index
+	c.log.Debug("ключи сессии обновлены", "epoch", epoch.Index)
+	return nil
+}
+
+func (c *Client) cleanup() {
+	if err := c.net.Close(); err != nil {
+		c.log.Debug("не удалось вернуть системные настройки", "error", err)
+	}
+	// Устройство, полученное снаружи, закрывает тот, кто его дал:
+	// приложение могло получить дескриптор от системы и распорядиться им
+	// иначе, чем простым закрытием.
+	if c.dev != nil && c.ownedDev {
+		_ = c.dev.Close()
+	}
+}
+
+// applicationErrorCode достаёт код, с которым удалённая сторона закрыла соединение.
+func applicationErrorCode(err error) (uint64, bool) {
+	var appErr *quic.ApplicationError
+	if errors.As(err, &appErr) {
+		return uint64(appErr.ErrorCode), true
+	}
+	return 0, false
+}

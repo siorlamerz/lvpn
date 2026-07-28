@@ -1,0 +1,17 @@
+# Собранные бинарники
+/bin/
+/embed
+/embed.exe
+
+# Рабочие конфигурации: в них приватные ключи.
+# Примеры лежат в examples/ и ключей не содержат.
+/client.json
+/server.json
+/*.json
+!go.mod
+
+# Выданные конфигурации клиентов (lvpn-ctl peer new -o ...)
+*.client.json
+
+# Локальное состояние
+/peers.json

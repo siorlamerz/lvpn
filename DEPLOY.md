@@ -155,7 +155,7 @@ ssh root@SERVER 'ip route show default'
 {
   "listen": ":443",
   "private_key": "<приватный ключ СЕРВЕРА>",
-  "tls_server_name": "vpn.example.com",
+  "tls_server_name": "cdn.example.com",
 
   "subnet": "10.9.0.0/24",
   "mtu": 1200,
@@ -291,7 +291,7 @@ journalctl -u lvpn -f
   "private_key": "<приватный ключ КЛИЕНТА>",
 
   "name": "laptop",
-  "sni": "vpn.example.com"
+  "sni": "cdn.example.com"
 }
 ```
 

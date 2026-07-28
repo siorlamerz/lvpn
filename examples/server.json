@@ -1,7 +1,7 @@
 {
   "listen": ":443",
   "private_key": "ЗАМЕНИТЬ-приватным-ключом-сервера-из-lvpn-keygen",
-  "tls_server_name": "vpn.example.com",
+  "tls_server_name": "cdn.example.com",
 
   "subnet": "10.9.0.0/24",
   "address": "10.9.0.1",

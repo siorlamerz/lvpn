@@ -1,5 +1,5 @@
 {
-  "server": "vpn.example.com:443",
+  "server": "cdn.example.com:443",
   "server_key": "ЗАМЕНИТЬ-публичным-ключом-сервера",
   "private_key": "ЗАМЕНИТЬ-приватным-ключом-клиента-из-lvpn-keygen",
 

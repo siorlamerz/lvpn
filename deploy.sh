@@ -17,6 +17,7 @@ SSH_USER=root
 SSH_PORT=22
 VPN_PORT=443
 SUBNET=10.9.0.0/24
+MTU=1200                # держится в согласии с server.DefaultMTU, см. deploy_test.go
 SERVER_ADDR=""          # адрес сервера внутри туннеля, по умолчанию первый в подсети
 CLIENT_NAME="$(hostname -s 2>/dev/null || hostname)"
 SNI=""
@@ -65,6 +66,7 @@ usage() {
 Параметры туннеля:
       --port PORT        порт VPN, UDP (по умолчанию 443)
       --subnet CIDR      подсеть туннеля (по умолчанию 10.9.0.0/24)
+      --mtu N            MTU туннеля (по умолчанию 1200)
       --sni NAME         имя для ClientHello и сертификата.
                          Обязательно при подключении по IP: без него
                          ClientHello уйдёт без SNI и будет выделяться
@@ -81,9 +83,9 @@ usage() {
   -h, --help             эта справка
 
 Примеры:
-  ./deploy.sh -H 2.26.0.149 -p --sni vpn.example.com --full-tunnel
+  ./deploy.sh -H 2.26.0.149 -p --sni cdn.example.com --full-tunnel
   ./deploy.sh -H 2.26.0.149 -i ~/.ssh/id_ed25519 --full-tunnel
-  ./deploy.sh -H vpn.example.com --sni vpn.example.com --client-service
+  ./deploy.sh -H cdn.example.com --sni cdn.example.com --client-service
 EOF
 }
 
@@ -98,6 +100,7 @@ while [[ $# -gt 0 ]]; do
         --ssh-port)       SSH_PORT="${2:-}"; shift 2 ;;
         --port)           VPN_PORT="${2:-}"; shift 2 ;;
         --subnet)         SUBNET="${2:-}"; shift 2 ;;
+        --mtu)            MTU="${2:-}"; shift 2 ;;
         --sni)            SNI="${2:-}"; shift 2 ;;
         --name)           CLIENT_NAME="${2:-}"; shift 2 ;;
         --dns)            DNS="$(printf '"%s"' "${2//,/\",\"}")"; shift 2 ;;
@@ -166,25 +169,32 @@ is_ip() {
 # настоящих клиентов и работает как примета, а не как маскировка.
 # Отсюда три случая, и в каждом делаем разное.
 resolve_sni() {
-    SNI_JSON=""
-    TLS_NAME_JSON=""
-
     if [[ -n "$SNI" ]]; then
-        # Имя задали явно - используем на обеих сторонах.
-        SNI_JSON=$'\n  "sni": "'"$SNI"'",'
-        TLS_NAME_JSON=$'\n  "tls_server_name": "'"$SNI"'",'
+        # Имя задали явно: оно уходит и в сертификат, и в ClientHello.
+        TLS_NAME="$SNI"
+        CLIENT_SNI="$SNI"
+
+        # Слово vpn в имени сводит маскировку на нет: SNI едет в ClientHello
+        # открытым текстом, и поиск по ключевым словам ловит его первым делом.
+        if [[ "${SNI,,}" == *vpn* || "${SNI,,}" == *proxy* || "${SNI,,}" == *tunnel* ]]; then
+            warn "имя $SNI содержит говорящее слово и сводит маскировку на нет"
+            info "SNI виден любому DPI открытым текстом; возьмите обычное имя"
+        fi
         return
     fi
 
     if ! is_ip "$REMOTE_HOST"; then
         # Подключение по доменному имени: клиент выведет SNI из адреса сам,
-        # в конфигурацию его писать незачем.
-        TLS_NAME_JSON=$'\n  "tls_server_name": "'"$REMOTE_HOST"'",'
+        # поэтому в его конфигурации поле остаётся пустым.
+        TLS_NAME="$REMOTE_HOST"
+        CLIENT_SNI=""
         return
     fi
 
     # Подключение по IP без указанного имени: ClientHello уйдёт без SNI.
-    # Придумывать чужой домен за пользователя мы не станем - это его выбор.
+    # Придумывать чужой домен за пользователя мы не станем, это его выбор.
+    TLS_NAME="localhost"
+    CLIENT_SNI=""
     warn "подключение по IP без --sni: ClientHello уйдёт без SNI, что выделяет трафик"
     info "задайте --sni <имя>, чтобы рукопожатие выглядело как обычный HTTP/3"
 }
@@ -415,20 +425,27 @@ if (( SERVER_INSTALLED )); then
     # с этой машины разворачивали сервер, и управлять доступом логично отсюда.
     cat >"$WORKDIR/server.json" <<EOF
 {
-  "listen": ":$VPN_PORT",$TLS_NAME_JSON
-
+  "listen": ":$VPN_PORT",
   "private_key": "$SERVER_PRIV",
+  "tls_server_name": "$TLS_NAME",
 
   "subnet": "$SUBNET",
+  "address": "$SERVER_ADDR",
+  "mtu": $MTU,
+  "tun_name": "",
 
   "setup_nat": true,
   "egress_interface": "$EGRESS_IFACE",
   "allow_peer_to_peer": true,
 
   "dns": [$DNS],
+  "routes": [],
+
+  "peer_store": "/var/lib/lvpn/peers.json",
+  "admin_socket": "/run/lvpn/admin.sock",
 
   "peers": [
-    { "name": "$CLIENT_NAME", "public_key": "$CLIENT_PUB" }
+    { "name": "$CLIENT_NAME", "public_key": "$CLIENT_PUB", "role": "admin" }
   ]
 }
 EOF
@@ -500,8 +517,15 @@ cat >"$WORKDIR/client.json" <<EOF
   "server_key": "$SERVER_PUB",
   "private_key": "$CLIENT_PRIV",
 
-  "name": "$CLIENT_NAME",$SNI_JSON
-  "full_tunnel": $FULL_TUNNEL_JSON
+  "name": "$CLIENT_NAME",
+  "sni": "$CLIENT_SNI",
+  "tun_name": "",
+
+  "full_tunnel": $FULL_TUNNEL_JSON,
+  "routes": [],
+
+  "dns": [],
+  "keep_system_dns": false
 }
 EOF
 

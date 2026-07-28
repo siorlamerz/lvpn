@@ -237,7 +237,7 @@ lvpn-server -config /etc/lvpn/server.json [-log-level debug] [-show-key]
 {
   "listen": ":443",
   "private_key": "mHJy2fEiG6KEHV8gOxaOmqwUTWDPafbyCGTXWAj7gE4=",
-  "tls_server_name": "vpn.example.com",
+  "tls_server_name": "cdn.example.com",
 
   "subnet": "10.9.0.0/24",
   "address": "10.9.0.1",
@@ -315,7 +315,7 @@ SNI, и клиент об этом предупредит: в дикой при�
   "private_key": "EBIT+ro++UT2s71izCNHA+QT1+ZFHh0WYLTQcdivimQ=",
 
   "name": "laptop",
-  "sni": "vpn.example.com",
+  "sni": "cdn.example.com",
   "full_tunnel": true
 }
 ```
@@ -391,7 +391,7 @@ QUIC-соединение, проводит рукопожатие, отправ
 ```sh
 lvpn-ctl -remote /etc/lvpn/client.json status
 lvpn-ctl -remote /etc/lvpn/client.json peer list
-lvpn-ctl -remote /etc/lvpn/client.json peer new -name phone -endpoint vpn.example.com -o phone.json
+lvpn-ctl -remote /etc/lvpn/client.json peer new -name phone -endpoint cdn.example.com -o phone.json
 ```
 
 Проверить, что ключ администраторский, можно по списку: в колонке `РОЛЬ`
@@ -404,7 +404,7 @@ lvpn-ctl -remote /etc/lvpn/client.json peer new -name phone -endpoint vpn.exampl
 ### Команды
 
 ```sh
-lvpn-ctl peer new    -name phone -endpoint vpn.example.com [-o phone.json] [-expires 720h] [-quota 100GB]
+lvpn-ctl peer new    -name phone -endpoint cdn.example.com [-o phone.json] [-expires 720h] [-quota 100GB]
 lvpn-ctl peer add    -name phone -key <ключ> [-address 10.9.0.20] [-expires 720h] [-quota 100GB]
 lvpn-ctl peer renew  -key <ключ> [-expires 720h] [-quota 200GB] [-reset-usage] [-forever] [-unlimited]
 lvpn-ctl peer remove -key <ключ>
@@ -440,12 +440,12 @@ lvpn-ctl peer add -name phone -key <публичный ключ>
 файл на устройство.
 
 ```sh
-lvpn-ctl peer new -name phone -endpoint vpn.example.com -o phone.json
+lvpn-ctl peer new -name phone -endpoint cdn.example.com -o phone.json
 ```
 
 ```json
 {
-  "server": "vpn.example.com:443",
+  "server": "cdn.example.com:443",
   "server_key": "wPh8lqI7st9dmz8nEUbxki6UDyfWp3jHs/f4iiYpYEk=",
   "private_key": "EBIT+ro++UT2s71izCNHA+QT1+ZFHh0WYLTQcdivimQ=",
   "name": "phone",
@@ -589,6 +589,13 @@ ClientHello целиком. Поэтому всё, что видно снару�
 | SNI | из `server`, либо поле `sni` | ClientHello без SNI в дикой природе почти не встречается |
 | Порт | UDP/443 | порт HTTP/3; 51820 - канонический порт WireGuard |
 | Сертификат | `tls_server_name` | пассивному DPI не виден, активному пробингу - да |
+
+**Имя в SNI выбирайте осмысленно.** Оно едет в ClientHello открытым
+текстом, и поиск по ключевым словам ловит его первым делом. Имя, в котором
+есть `vpn`, `proxy` или `tunnel`, сводит всю маскировку на нет: искать такую
+подстроку умеет любой фильтр. Берите обычное имя, какое бывает у раздачи
+статики или у сайта. Скрипт развёртывания предупредит, если заметит
+говорящее слово.
 
 **Чего это не даёт.** Маскировка снимает очевидные сигнатуры, но не делает
 трафик неотличимым: активный пробинг получит самоподписанный сертификат
@@ -774,7 +781,7 @@ err = c.Run(ctx)
 
 ```go
 cfg := client.Config{
-    Server:     "vpn.example.com:443",
+    Server:     "cdn.example.com:443",
     ServerKey:  serverKey,      // noise.PublicKey
     PrivateKey: clientKey,      // noise.PrivateKey
     FullTunnel: true,

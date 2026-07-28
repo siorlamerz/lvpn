@@ -26,15 +26,15 @@ import (
 // handshakeTimeout ограничивает время от установки соединения до готовой сессии.
 const handshakeTimeout = 10 * time.Second
 
-// statsInterval — как часто в лог уходит сводка по подключённым пирам.
+// statsInterval - как часто в лог уходит сводка по подключённым пирам.
 const statsInterval = time.Minute
 
-// limitsCheckInterval — как часто сводится расход трафика и проверяются
-// сроки и квоты. Реже — значит дольше терпеть исчерпанную подписку,
-// чаще — лишние записи файла хранилища.
+// limitsCheckInterval - как часто сводится расход трафика и проверяются
+// сроки и квоты. Реже - значит дольше терпеть исчерпанную подписку,
+// чаще - лишние записи файла хранилища.
 const limitsCheckInterval = 30 * time.Second
 
-// quicNoError — штатное закрытие соединения.
+// quicNoError - штатное закрытие соединения.
 const quicNoError = quic.ApplicationErrorCode(proto.CodeNoError)
 
 // Server держит состояние работающего туннеля.
@@ -89,7 +89,7 @@ func New(cfg Config, configPath string, log *slog.Logger) (*Server, error) {
 // Reload перечитывает конфигурацию и обновляет список пиров.
 //
 // Обновляется только список доступа: подсеть, MTU и параметры сети менять
-// на работающем туннеле нельзя, не порвав все подключения, — для этого
+// на работающем туннеле нельзя, не порвав все подключения, для этого
 // сервер перезапускают.
 func (s *Server) Reload() error {
 	if s.configPath == "" {
@@ -114,7 +114,7 @@ func (s *Server) Reload() error {
 	return nil
 }
 
-// PublicKey возвращает статический публичный ключ сервера — его прописывают клиенты.
+// PublicKey возвращает статический публичный ключ сервера - его прописывают клиенты.
 func (s *Server) PublicKey() noise.PublicKey { return s.pub }
 
 // Run поднимает туннель и работает до отмены контекста или фатальной ошибки.
@@ -238,7 +238,7 @@ func (s *Server) tunLoop(ctx context.Context) error {
 
 		target := s.peerByIP(dst)
 		if target == nil {
-			// Маршрута нет: получатель не подключён. Молча роняем пакет —
+			// Маршрута нет: получатель не подключён. Молча роняем пакет -
 			// именно так ведёт себя обычный маршрутизатор без записи в таблице.
 			continue
 		}
@@ -385,7 +385,7 @@ func (s *Server) handshake(ctx context.Context, conn *quic.Conn) (*peer, error) 
 		return nil, err
 	}
 
-	// Сервер — отвечающая сторона, отсюда направление ключей.
+	// Сервер - отвечающая сторона, отсюда направление ключей.
 	dataSend, dataRecv := epoch.DataKeys(false)
 	dataSession, err := noise.NewSession(dataSend, dataRecv, epoch.Index)
 	if err != nil {
@@ -455,7 +455,7 @@ func (s *Server) controlLoop(ctx context.Context, p *peer) {
 				s.log.Info("битое подтверждение ротации", "peer", p.name, "error", err)
 				return
 			}
-			// Клиент переключил отправку — переключаемся и мы.
+			// Клиент переключил отправку - переключаемся и мы.
 			if err := p.keys.UseForSending(epoch); err != nil {
 				s.log.Info("подтверждение на неизвестное поколение",
 					"peer", p.name, "epoch", epoch, "error", err)
@@ -629,7 +629,7 @@ func (s *Server) route(from *peer, frame, packet []byte) {
 		return
 	}
 
-	// Всё остальное — на адрес сервера или во внешнюю сеть — отдаём ядру.
+	// Всё остальное - на адрес сервера или во внешнюю сеть - отдаём ядру.
 	if _, err := s.dev.Write(packet); err != nil {
 		s.log.Debug("не удалось записать пакет в TUN", "peer", from.name, "error", err)
 	}
@@ -664,7 +664,7 @@ func (s *Server) addPeer(p *peer) {
 }
 
 // evictByKey снимает с учёта прошлое соединение того же пира и рвёт его.
-// Один ключ — одно активное соединение: иначе на два соединения пришёлся бы
+// Один ключ - одно активное соединение: иначе на два соединения пришёлся бы
 // один виртуальный адрес и обратный трафик уходил бы наугад.
 func (s *Server) evictByKey(key noise.PublicKey, name string) {
 	s.mu.Lock()
@@ -689,7 +689,7 @@ func (s *Server) evictByKey(key noise.PublicKey, name string) {
 
 func (s *Server) removePeer(p *peer) {
 	s.mu.Lock()
-	// Пир мог быть вытеснен более новым соединением — тогда карты уже
+	// Пир мог быть вытеснен более новым соединением - тогда карты уже
 	// указывают на другой объект и трогать их нельзя.
 	replaced := s.byKey[p.key] != p
 	if !replaced {

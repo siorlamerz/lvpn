@@ -16,13 +16,13 @@ import (
 	"golang.org/x/crypto/curve25519"
 )
 
-// KeySize — размер ключа X25519 в байтах.
+// KeySize - размер ключа X25519 в байтах.
 const KeySize = 32
 
 type (
-	// PrivateKey — статический либо эфемерный приватный ключ X25519.
+	// PrivateKey - статический либо эфемерный приватный ключ X25519.
 	PrivateKey [KeySize]byte
-	// PublicKey — соответствующий публичный ключ X25519.
+	// PublicKey - соответствующий публичный ключ X25519.
 	PublicKey [KeySize]byte
 )
 
@@ -56,7 +56,7 @@ func (p PrivateKey) Public() (PublicKey, error) {
 	return pub, nil
 }
 
-// String возвращает ключ в base64 — формат, в котором ключи живут в конфигах.
+// String возвращает ключ в base64 - формат, в котором ключи живут в конфигах.
 func (p PrivateKey) String() string { return base64.StdEncoding.EncodeToString(p[:]) }
 
 // String возвращает ключ в base64.

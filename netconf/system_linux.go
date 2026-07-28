@@ -87,7 +87,7 @@ func DefaultRoute() (gateway netip.Addr, iface string, err error) {
 // SetDefaultViaTunnel заворачивает весь IPv4-трафик в интерфейс.
 // Вместо замены 0.0.0.0/0 добавляются две половины адресного пространства:
 // они точнее по префиксу, поэтому выигрывают у системного маршрута по
-// умолчанию, но не затирают его — откат сводится к удалению двух записей.
+// умолчанию, но не затирают его - откат сводится к удалению двух записей.
 func SetDefaultViaTunnel(name string) error {
 	for _, half := range []string{"0.0.0.0/1", "128.0.0.0/1"} {
 		prefix := netip.MustParsePrefix(half)
@@ -107,7 +107,7 @@ var ErrNoResolved = errors.New("tun: systemd-resolved недоступен")
 // Правка /etc/resolv.conf руками намеренно не делается: под systemd-resolved
 // или NetworkManager файл перезаписывается ими же, и результат непредсказуем.
 // Маршрутный домен "~." заставляет resolved отправлять в туннель все запросы,
-// а не только по доменам интерфейса — без него утечка DNS остаётся.
+// а не только по доменам интерфейса - без него утечка DNS остаётся.
 func SetDNS(iface string, servers []netip.Addr) error {
 	if len(servers) == 0 {
 		return nil
@@ -139,7 +139,7 @@ func EnableForwarding() error {
 	return run("sysctl", "-w", "net.ipv4.ip_forward=1")
 }
 
-// iptablesRule — правило в виде таблицы, цепочки и остальных аргументов.
+// iptablesRule - правило в виде таблицы, цепочки и остальных аргументов.
 type iptablesRule struct {
 	table string
 	chain string
@@ -150,7 +150,7 @@ type iptablesRule struct {
 //
 // Одного MASQUERADE недостаточно. Docker выставляет политику цепочки FORWARD
 // в DROP, и без явных разрешений транзитный трафик туннеля молча пропадает:
-// связь внутри туннеля работает, а интернет — нет. Правила добавляются в
+// связь внутри туннеля работает, а интернет - нет. Правила добавляются в
 // конец FORWARD, чтобы не влезать перед DOCKER-USER.
 func natRules(subnet netip.Prefix, tunIface, egressIface string) []iptablesRule {
 	return []iptablesRule{

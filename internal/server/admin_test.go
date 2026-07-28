@@ -378,7 +378,7 @@ func TestPeerListShowsRolesAndSources(t *testing.T) {
 		t.Fatalf("в списке %d пиров, ожидалось 3", len(resp.Peers))
 	}
 
-	// Администраторы идут первыми — так список читается без сортировки глазами.
+	// Администраторы идут первыми - так список читается без сортировки глазами.
 	if resp.Peers[0].Role != string(RoleAdmin) {
 		t.Fatalf("первым идёт %q с ролью %q", resp.Peers[0].Name, resp.Peers[0].Role)
 	}

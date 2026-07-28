@@ -11,7 +11,7 @@ import (
 	"github.com/statamirov/lvpn/noise"
 )
 
-// provisionRequest — что нужно знать, чтобы выписать готовый конфиг клиента.
+// provisionRequest - что нужно знать, чтобы выписать готовый конфиг клиента.
 type provisionRequest struct {
 	name       string
 	endpoint   string
@@ -23,7 +23,7 @@ type provisionRequest struct {
 	output     string
 }
 
-// clientConfig — конфигурация клиента в том виде, в каком её читает lvpn-client.
+// clientConfig - конфигурация клиента в том виде, в каком её читает lvpn-client.
 // Своя структура, а не импорт client.Config: у той приватный ключ выводится
 // в base64 через MarshalText, и порядок полей менее удобен для чтения глазами.
 type clientConfig struct {
@@ -41,7 +41,7 @@ type clientConfig struct {
 //
 // Ключ создаётся здесь, в lvpn-ctl, и на сервер уезжает только публичная
 // часть. Если команду запускают на самом сервере, приватный ключ там и
-// появляется — но с root-доступом это ничего не меняет. Если же управлять
+// появляется - но с root-доступом это ничего не меняет. Если же управлять
 // удалённо через -remote, ключ рождается на машине администратора, и
 // сервер его не видит вовсе.
 func provision(send sender, req provisionRequest) error {
@@ -110,7 +110,7 @@ func provision(send sender, req provisionRequest) error {
 
 	if req.output == "" || req.output == "-" {
 		os.Stdout.Write(data)
-		fmt.Fprintln(os.Stderr, "\nВ выводе приватный ключ клиента — передавайте его защищённым каналом.")
+		fmt.Fprintln(os.Stderr, "\nВ выводе приватный ключ клиента - передавайте его защищённым каналом.")
 		return nil
 	}
 
@@ -131,7 +131,7 @@ func provision(send sender, req provisionRequest) error {
 // resolveEndpoint выбирает адрес, который попадёт в конфигурацию клиента.
 //
 // Свой публичный адрес сервер не знает: снаружи он может быть за NAT или
-// доступен по нескольким адресам, поэтому угадывать нельзя — но порт из
+// доступен по нескольким адресам, поэтому угадывать нельзя - но порт из
 // его конфигурации взять можно.
 func resolveEndpoint(given, listen string) (string, error) {
 	if given == "" {
@@ -142,7 +142,7 @@ func resolveEndpoint(given, listen string) (string, error) {
 		return given, nil
 	}
 
-	// Порт не указан — берём тот, что сервер слушает.
+	// Порт не указан - берём тот, что сервер слушает.
 	port := strings.TrimPrefix(listen, ":")
 	if idx := strings.LastIndex(listen, ":"); idx >= 0 {
 		port = listen[idx+1:]

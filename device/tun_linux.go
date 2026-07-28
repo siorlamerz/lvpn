@@ -12,8 +12,8 @@ import (
 
 const cloneDevice = "/dev/net/tun"
 
-// ifreq — структура запроса ioctl из <linux/if.h>.
-// Первые 16 байт — имя интерфейса, дальше объединение, из которого нам
+// ifreq - структура запроса ioctl из <linux/if.h>.
+// Первые 16 байт - имя интерфейса, дальше объединение, из которого нам
 // нужны только флаги; остаток добивается до размера union.
 type ifreq struct {
 	Name  [unix.IFNAMSIZ]byte
@@ -21,7 +21,7 @@ type ifreq struct {
 	_     [22]byte
 }
 
-// tunDevice — открытый TUN-интерфейс Linux.
+// tunDevice - открытый TUN-интерфейс Linux.
 type tunDevice struct {
 	file *os.File
 	name string
@@ -43,7 +43,7 @@ func OpenTUN(name string, mtu int) (Device, error) {
 
 	var req ifreq
 	copy(req.Name[:], name)
-	// IFF_TUN — уровень L3 (голые IP-пакеты), IFF_NO_PI убирает 4-байтовый
+	// IFF_TUN - уровень L3 (голые IP-пакеты), IFF_NO_PI убирает 4-байтовый
 	// префикс протокола, который нам не нужен: версию видно из самого пакета.
 	req.Flags = unix.IFF_TUN | unix.IFF_NO_PI
 

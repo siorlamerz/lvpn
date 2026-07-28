@@ -57,7 +57,7 @@ func run(configPath, logLevel string, showKey bool) error {
 	return srv.Run(ctx)
 }
 
-// watchReload перечитывает конфигурацию по SIGHUP — привычный для демонов
+// watchReload перечитывает конфигурацию по SIGHUP - привычный для демонов
 // способ подхватить изменения, не разрывая работающие подключения.
 func watchReload(ctx context.Context, srv *server.Server, log *slog.Logger) {
 	hangup := make(chan os.Signal, 1)

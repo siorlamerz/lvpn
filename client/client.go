@@ -33,17 +33,17 @@ const (
 	maxBackoff = 30 * time.Second
 )
 
-// Options — платформенная обвязка ядра.
+// Options - платформенная обвязка ядра.
 //
 // Оба поля можно не задавать: на Linux ядро само откроет TUN и настроит
 // сеть. Встраивая ядро в приложение на другой платформе, передайте готовое
 // устройство и, если систему настраивает ОС, netconf.Noop.
 type Options struct {
-	// Device — готовое туннельное устройство. Пусто — ядро откроет само.
+	// Device - готовое туннельное устройство. Пусто - ядро откроет само.
 	Device device.Device
-	// Network — настройка системной сети. Пусто — платформенная по умолчанию.
+	// Network - настройка системной сети. Пусто - платформенная по умолчанию.
 	Network netconf.Configurator
-	// Logger — журнал. Пусто — журнал отключён.
+	// Logger - журнал. Пусто - журнал отключён.
 	Logger *slog.Logger
 }
 
@@ -114,7 +114,7 @@ func (c *Client) Run(ctx context.Context) error {
 			return nil
 		}
 		if errors.Is(err, errAuthRejected) {
-			// Сервер нас не признал — повторять бессмысленно, ключ не изменится.
+			// Сервер нас не признал - повторять бессмысленно, ключ не изменится.
 			return err
 		}
 		c.log.Warn("сессия завершена", "error", err, "uptime", time.Since(start).Truncate(time.Second))
@@ -139,7 +139,7 @@ func (c *Client) Run(ctx context.Context) error {
 // errAuthRejected отделяет отказ по ключу от временных сетевых ошибок.
 var errAuthRejected = errors.New("client: сервер отклонил ключ")
 
-// session — состояние одного установленного туннеля.
+// session - состояние одного установленного туннеля.
 type session struct {
 	conn    *quic.Conn
 	stream  *quic.Stream
@@ -155,7 +155,7 @@ type session struct {
 	epoch    uint8
 }
 
-// rekeyAck — ответ сервера на запрос ротации.
+// rekeyAck - ответ сервера на запрос ротации.
 type rekeyAck struct {
 	epoch     uint8
 	ephemeral noise.PublicKey
@@ -171,7 +171,7 @@ func (c *Client) runSession(ctx context.Context) error {
 	tlsConf := transport.ClientTLS(c.cfg.serverName())
 	if tlsConf.ServerName == "" {
 		c.warnOnce(&c.warnedSNI, "подключение по IP: ClientHello уйдёт без SNI, "+
-			"что само по себе выделяет трафик — задайте sni в конфиге")
+			"что само по себе выделяет трафик - задайте sni в конфиге")
 	}
 
 	conn, err := quic.DialAddr(dialCtx, c.cfg.Server, tlsConf, transport.QUICConfig())
@@ -186,7 +186,7 @@ func (c *Client) runSession(ctx context.Context) error {
 	}
 	defer sess.stream.Close()
 
-	// Сервер называет желаемый MTU, но пролезет ли он — знает только путь.
+	// Сервер называет желаемый MTU, но пролезет ли он - знает только путь.
 	cfg.MTU = c.effectiveMTU(conn, cfg.MTU)
 
 	if err := c.applyConfig(cfg, conn.RemoteAddr()); err != nil {
@@ -216,7 +216,7 @@ func (c *Client) runSession(ctx context.Context) error {
 	err = <-done
 	cancel()
 	// ReceiveDatagram и таймеры снимаются отменой контекста,
-	// управляющий поток — своим дедлайном.
+	// управляющий поток - своим дедлайном.
 	// Просроченный дедлайн выбивает цикл чтения из блокирующего Read.
 	// Если устройство дедлайнов не умеет, цикл завершится при закрытии.
 	_ = c.dev.SetReadDeadline(time.Now())
@@ -288,7 +288,7 @@ func (c *Client) handshake(ctx context.Context, conn *quic.Conn) (*session, prot
 		return nil, cfg, fmt.Errorf("client: сервер прислал некорректный MTU %d", cfg.MTU)
 	}
 
-	// Клиент — инициатор рукопожатия, отсюда направление ключей.
+	// Клиент - инициатор рукопожатия, отсюда направление ключей.
 	dataSend, dataRecv := epoch.DataKeys(true)
 	dataSession, err := noise.NewSession(dataSend, dataRecv, epoch.Index)
 	if err != nil {
@@ -346,7 +346,7 @@ func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) e
 	for _, route := range routes {
 		// Маршрут по умолчанию нельзя добавить как обычный: он столкнётся
 		// с системным, и ядро молча откажет. Трактуем его как просьбу
-		// поднять полный туннель — тем же приёмом, что и флаг -full-tunnel.
+		// поднять полный туннель - тем же приёмом, что и флаг -full-tunnel.
 		if route.Bits() == 0 {
 			if !route.Addr().Is4() {
 				c.log.Warn("маршрут по умолчанию для IPv6 не поддерживается", "route", route)
@@ -382,11 +382,11 @@ func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) e
 // крупный пропадает.
 //
 // Заведомо огромная датаграмма гарантированно не проходит проверку размера,
-// поэтому предел возвращается ошибкой — в сеть при этом ничего не уходит.
+// поэтому предел возвращается ошибкой - в сеть при этом ничего не уходит.
 func (c *Client) effectiveMTU(conn *quic.Conn, want int) int {
 	err := conn.SendDatagram(make([]byte, maxProbeSize))
 	if err == nil {
-		// Предел выше 64 КБ — такого не бывает, но полагаться на удачу незачем.
+		// Предел выше 64 КБ - такого не бывает, но полагаться на удачу незачем.
 		return want
 	}
 
@@ -406,7 +406,7 @@ func (c *Client) effectiveMTU(conn *quic.Conn, want int) int {
 
 	// Понижаем только у себя: MTU интерфейса определяет MSS, который клиент
 	// анонсирует в TCP, поэтому удалённая сторона тоже начнёт слать пакеты
-	// поменьше — обратное направление чинится вместе с прямым.
+	// поменьше - обратное направление чинится вместе с прямым.
 	c.warnOnce(&c.warnedMTU,
 		"MTU уменьшен под фактический предел пути; "+
 			"если так каждый раз, пропишите это значение в mtu на сервере",
@@ -453,12 +453,12 @@ func (c *Client) tunLoop(ctx context.Context, s *session) error {
 			if errors.As(err, &tooLarge) {
 				// MTU туннеля выше того, что реально держит путь. Сам пакет
 				// роняем, как поступил бы маршрутизатор, но молчать об этом
-				// нельзя: снаружи это выглядит как «интернет не работает» —
+				// нельзя: снаружи это выглядит как «интернет не работает» -
 				// мелкие пакеты ходят, крупные пропадают. Предупреждаем один
 				// раз, чтобы не залить журнал на каждом пакете.
 				maxInner := int(tooLarge.MaxDatagramPayloadSize) - noise.Overhead
 				c.warnOnce(&c.warnedMTU,
-					"пакеты не помещаются в туннель: MTU слишком велик — "+
+					"пакеты не помещаются в туннель: MTU слишком велик - "+
 						"мелкий трафик пройдёт, крупный будет теряться; "+
 						"уменьшите mtu в конфигурации сервера",
 					"mtu", s.mtu, "подходит", maxInner)
@@ -556,7 +556,7 @@ func (c *Client) controlLoop(ctx context.Context, s *session) error {
 		case <-ctx.Done():
 			return context.Canceled
 		default:
-			// Никто не ждёт подтверждения — значит его не запрашивали.
+			// Никто не ждёт подтверждения - значит его не запрашивали.
 			c.log.Debug("подтверждение ротации без запроса", "epoch", epoch)
 		}
 	}
@@ -586,7 +586,7 @@ func (c *Client) rekeyLoop(ctx context.Context, s *session) error {
 
 		if err := c.rekey(ctx, s); err != nil {
 			// Без ротации сессия обречена: сервер оборвёт её по истечении
-			// срока жизни поколения. Рвём сами — переподключение дешевле.
+			// срока жизни поколения. Рвём сами - переподключение дешевле.
 			return fmt.Errorf("client: ротация ключей: %w", err)
 		}
 	}

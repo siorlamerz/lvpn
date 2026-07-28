@@ -11,7 +11,7 @@ import (
 	"github.com/statamirov/lvpn/proto"
 )
 
-// peer — подключённый клиент: адрес в туннеле, QUIC-соединение и ключи сессии.
+// peer - подключённый клиент: адрес в туннеле, QUIC-соединение и ключи сессии.
 type peer struct {
 	name    string
 	key     noise.PublicKey
@@ -35,7 +35,7 @@ type peer struct {
 	rxBytes   atomic.Uint64
 	txBytes   atomic.Uint64
 	rxDrops   atomic.Uint64
-	// reported — сколько байт уже учтено в квоте, чтобы прибавлять
+	// reported - сколько байт уже учтено в квоте, чтобы прибавлять
 	// только прирост, а не весь объём сессии заново.
 	reported atomic.Uint64
 }
@@ -51,7 +51,7 @@ func (p *peer) usageDelta() uint64 {
 }
 
 // send шифрует пакет и отправляет его QUIC-датаграммой.
-// scratch — буфер вызывающей горутины: дата-плейн так обходится без
+// scratch - буфер вызывающей горутины: дата-плейн так обходится без
 // аллокации на каждый пакет, но требует, чтобы у каждой отправляющей
 // горутины был свой буфер.
 func (p *peer) send(scratch []byte, kind byte, packet []byte) error {

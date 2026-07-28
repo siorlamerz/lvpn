@@ -128,7 +128,7 @@ func (s *Server) adminPeerRemove(req adminapi.Request) adminapi.Response {
 		return adminapi.Errorf("%v", err)
 	}
 
-	// Доступ отозван — значит и текущее подключение больше не легитимно.
+	// Доступ отозван - значит и текущее подключение больше не легитимно.
 	s.kick(key, "доступ отозван")
 	s.log.Info("пир удалён", "peer", removed.displayName())
 	return adminapi.Response{OK: true}
@@ -204,7 +204,7 @@ func (s *Server) statusView() *adminapi.StatusView {
 // serveAdminSocket обслуживает локальный сокет управления.
 //
 // Права на сокет и есть модель доступа: 0600 у пользователя, от которого
-// работает сервер. Кто дотянулся до файла — тот и так может остановить
+// работает сервер. Кто дотянулся до файла - тот и так может остановить
 // демон и переписать конфигурацию, так что отдельной аутентификации здесь
 // не требуется.
 func (s *Server) serveAdminSocket(ctx context.Context, path string) error {

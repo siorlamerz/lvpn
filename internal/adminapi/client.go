@@ -46,7 +46,7 @@ func Local(socketPath string, req Request) (Response, error) {
 	return resp, nil
 }
 
-// RemoteConfig — параметры подключения к серверу по туннелю.
+// RemoteConfig - параметры подключения к серверу по туннелю.
 type RemoteConfig struct {
 	Server     string
 	ServerKey  noise.PublicKey
@@ -57,7 +57,7 @@ type RemoteConfig struct {
 // Remote отправляет команду по управляющему каналу внутри туннеля.
 //
 // Полноценный клиент здесь не нужен: администратору не требуются ни TUN,
-// ни маршруты — только рукопожатие и один управляющий обмен. Сервер выдаст
+// ни маршруты - только рукопожатие и один управляющий обмен. Сервер выдаст
 // виртуальный адрес как обычному пиру, но пользоваться им никто не станет.
 func Remote(ctx context.Context, cfg RemoteConfig, req Request) (Response, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, dialTimeout)

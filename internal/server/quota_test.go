@@ -99,7 +99,7 @@ func TestUsageAccumulatesAndPersists(t *testing.T) {
 func TestFlushUsageSkipsUnchanged(t *testing.T) {
 	reg, _ := newTestRegistry(t)
 
-	// Ничего не менялось — записи файла быть не должно, иначе таймер
+	// Ничего не менялось - записи файла быть не должно, иначе таймер
 	// молотил бы диск на простаивающем сервере.
 	if err := reg.flushUsage(); err != nil {
 		t.Fatalf("сохранение: %v", err)

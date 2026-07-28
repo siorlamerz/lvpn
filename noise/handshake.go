@@ -27,7 +27,7 @@ const (
 // битые данные или подмена сообщения.
 var ErrHandshakeFailed = errors.New("noise: рукопожатие не удалось")
 
-// symmetricState — состояние Noise: цепочный ключ, хеш стенограммы и
+// symmetricState - состояние Noise: цепочный ключ, хеш стенограммы и
 // текущий ключ шифрования сообщений рукопожатия.
 type symmetricState struct {
 	ck     [32]byte
@@ -97,13 +97,13 @@ func (s *symmetricState) decryptAndHash(ciphertext []byte) ([]byte, error) {
 	return pt, nil
 }
 
-// chainKey возвращает итоговый цепочный ключ рукопожатия — корень,
+// chainKey возвращает итоговый цепочный ключ рукопожатия - корень,
 // из которого выводится нулевая эпоха и все последующие ротации.
 func (s *symmetricState) chainKey() [32]byte { return s.ck }
 
 var zeroNonce [chacha20poly1305.NonceSize]byte
 
-// hkdf — вариант HKDF из спецификации Noise (§4.3): HMAC-SHA256 в режиме
+// hkdf - вариант HKDF из спецификации Noise (§4.3): HMAC-SHA256 в режиме
 // extract-then-expand с однобайтовыми счётчиками.
 func hkdf(ck [32]byte, ikm []byte, outputs int) [][32]byte {
 	prk := hmacSum(ck[:], ikm)
@@ -178,7 +178,7 @@ func (i *Initiator) WriteMessage1(payload []byte) ([]byte, error) {
 	}
 	msg = append(msg, encStatic...)
 
-	// ss: статические ключи обеих сторон — отсюда берётся аутентификация клиента.
+	// ss: статические ключи обеих сторон - отсюда берётся аутентификация клиента.
 	ss, err := dh(i.staticPriv, i.remoteStatic)
 	if err != nil {
 		return nil, err
@@ -206,7 +206,7 @@ func (i *Initiator) ReadMessage2(msg []byte) (payload []byte, epoch Epoch, err e
 	copy(remoteEph[:], msg[:KeySize])
 	i.state.mixHash(remoteEph[:])
 
-	// ee, se — оба используют эфемерный ключ ответчика.
+	// ee, se - оба используют эфемерный ключ ответчика.
 	ee, err := dh(i.ephemeralPriv, remoteEph)
 	if err != nil {
 		return nil, epoch, err
@@ -250,7 +250,7 @@ func NewResponder(staticPriv PrivateKey, prologue []byte) (*Responder, error) {
 }
 
 // ReadMessage1 разбирает первое сообщение и возвращает статический ключ
-// клиента вместе с нагрузкой. Ключ ещё не проверен по списку доступа —
+// клиента вместе с нагрузкой. Ключ ещё не проверен по списку доступа -
 // это задача вызывающего кода, но криптографически он уже подтверждён.
 func (r *Responder) ReadMessage1(msg []byte) (remoteStatic PublicKey, payload []byte, err error) {
 	if len(msg) < InitiatorMsgOverhead {

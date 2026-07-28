@@ -43,7 +43,7 @@ func newTestRegistry(t *testing.T, staticPeers ...PeerConfig) (*registry, string
 	return reg, path
 }
 
-// reloadRegistry поднимает реестр заново поверх того же хранилища —
+// reloadRegistry поднимает реестр заново поверх того же хранилища -
 // так выглядит перезапуск демона.
 func reloadRegistry(t *testing.T, path string) *registry {
 	t.Helper()
@@ -82,7 +82,7 @@ func TestConfigPeerCanBeDowngraded(t *testing.T) {
 
 	got, _ := reg.lookup(pub)
 	if got.Role != RoleUser {
-		t.Fatalf("роль %q, ожидалась user — явное указание должно побеждать", got.Role)
+		t.Fatalf("роль %q, ожидалась user - явное указание должно побеждать", got.Role)
 	}
 }
 
@@ -114,7 +114,7 @@ func TestAddedPeerSurvivesRestart(t *testing.T) {
 		t.Fatalf("добавление: %v", err)
 	}
 
-	// Поднимаем реестр заново поверх того же файла — как после перезапуска.
+	// Поднимаем реестр заново поверх того же файла - как после перезапуска.
 	alloc, err := newAllocator(netip.MustParsePrefix("10.9.0.0/24"), nil)
 	if err != nil {
 		t.Fatalf("создание пула: %v", err)
@@ -286,7 +286,7 @@ func TestConfigPeerOverridesStoreEntry(t *testing.T) {
 		t.Fatalf("добавление: %v", err)
 	}
 
-	// Тот же ключ появился в конфигурации — пир должен стать администратором,
+	// Тот же ключ появился в конфигурации - пир должен стать администратором,
 	// а запись из хранилища больше не должна его маскировать.
 	reg.replaceStatic([]PeerConfig{{Name: "teper-admin", PublicKey: pub}})
 

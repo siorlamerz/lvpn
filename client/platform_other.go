@@ -17,7 +17,7 @@ import (
 
 func openDevice(string, int) (device.Device, error) {
 	return nil, fmt.Errorf(
-		"client: на этой платформе устройство создаёт приложение — " +
+		"client: на этой платформе устройство создаёт приложение - " +
 			"передайте его через Options.Device (см. device.FromFD)")
 }
 

@@ -17,7 +17,7 @@ func datagramLimit(t *testing.T, conn *quic.Conn) int {
 
 	err := conn.SendDatagram(make([]byte, 64<<10))
 	if err == nil {
-		t.Fatal("датаграмма в 64 КБ прошла — так быть не может")
+		t.Fatal("датаграмма в 64 КБ прошла - так быть не может")
 	}
 
 	var tooLarge *quic.DatagramTooLargeError
@@ -57,7 +57,7 @@ func TestDefaultMTUFitsFromFirstPacket(t *testing.T) {
 		limit, DefaultMTU, needed)
 
 	if needed > limit {
-		t.Fatalf("MTU по умолчанию %d не помещается: нужно %d байт, доступно %d — "+
+		t.Fatalf("MTU по умолчанию %d не помещается: нужно %d байт, доступно %d - "+
 			"крупные пакеты будут теряться", DefaultMTU, needed, limit)
 	}
 }

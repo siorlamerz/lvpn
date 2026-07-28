@@ -46,7 +46,7 @@ func TestProvisionedPeerConnectsImmediately(t *testing.T) {
 	socket := startAdminSocket(t, srv)
 
 	// Ключ рождается на стороне управления, на сервер уезжает только
-	// публичная часть — ровно то, что делает lvpn-ctl peer new.
+	// публичная часть - ровно то, что делает lvpn-ctl peer new.
 	priv, pub, err := noise.GenerateKey()
 	if err != nil {
 		t.Fatalf("генерация ключей: %v", err)
@@ -77,7 +77,7 @@ func TestProvisionedPeerConnectsImmediately(t *testing.T) {
 		t.Fatalf("выдан адрес %s вне подсети", client.config.Address)
 	}
 
-	// Лимиты должны быть видны в списке — по ним считают подписку.
+	// Лимиты должны быть видны в списке - по ним считают подписку.
 	list, err := adminapi.Local(socket, adminapi.Request{Command: adminapi.CmdPeerList})
 	if err != nil {
 		t.Fatalf("список: %v", err)

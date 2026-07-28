@@ -71,7 +71,7 @@ func startTestServer(t *testing.T, cfg Config) (*Server, string) {
 	return srv, listener.Addr().String()
 }
 
-// testClient — минимальный клиент: ровно то, что делает internal/client,
+// testClient - минимальный клиент: ровно то, что делает internal/client,
 // но без интерфейса и циклов пересылки.
 type testClient struct {
 	conn    *quic.Conn
@@ -168,7 +168,7 @@ func (c *testClient) send(kind byte, packet []byte) error {
 	return c.conn.SendDatagram(frame)
 }
 
-// rekey проводит ротацию ключей — тот же обмен, что делает боевой клиент.
+// rekey проводит ротацию ключей - тот же обмен, что делает боевой клиент.
 func (c *testClient) rekey() error {
 	exchange, err := noise.NewRekeyExchange()
 	if err != nil {
@@ -239,7 +239,7 @@ func (c *testClient) receive(timeout time.Duration) (byte, []byte, error) {
 	return c.keys.Open(nil, data)
 }
 
-// ipv4Packet собирает пакет с нужными адресами — содержимое не важно,
+// ipv4Packet собирает пакет с нужными адресами - содержимое не важно,
 // сервер смотрит только на заголовок.
 func ipv4Packet(src, dst netip.Addr, body string) []byte {
 	pkt := make([]byte, 20, 20+len(body))
@@ -380,7 +380,7 @@ func TestServerDropsSpoofedSourceAddress(t *testing.T) {
 		t.Fatalf("отправка: %v", err)
 	}
 
-	// Затем — честный пакет. Если до B доедет только он, подделку отбросили.
+	// Затем - честный пакет. Если до B доедет только он, подделку отбросили.
 	honest := ipv4Packet(alice.config.Address.Addr(), bob.config.Address.Addr(), "честный")
 	if err := alice.send(noise.FrameData, honest); err != nil {
 		t.Fatalf("отправка: %v", err)
@@ -391,7 +391,7 @@ func TestServerDropsSpoofedSourceAddress(t *testing.T) {
 		t.Fatalf("B не получил пакет: %v", err)
 	}
 	if string(got[20:]) != "честный" {
-		t.Fatalf("B получил %q — подделка прошла антиспуфинг", got[20:])
+		t.Fatalf("B получил %q - подделка прошла антиспуфинг", got[20:])
 	}
 }
 
@@ -431,7 +431,7 @@ func TestSecondConnectionEvictsFirst(t *testing.T) {
 	}
 	waitForPeers(t, srv, 1)
 
-	// Один ключ — одно соединение, иначе на два соединения был бы один
+	// Один ключ - одно соединение, иначе на два соединения был бы один
 	// виртуальный адрес и трафик уходил бы наугад.
 	if _, err := dialTestClient(t, addr, aPriv, srv.PublicKey()); err != nil {
 		t.Fatalf("повторное подключение: %v", err)
@@ -535,7 +535,7 @@ func TestFramesFromPreviousEpochStillAccepted(t *testing.T) {
 
 	waitForPeers(t, srv, 2)
 
-	// Кадр зашифрован старым поколением, а отправлен после ротации —
+	// Кадр зашифрован старым поколением, а отправлен после ротации -
 	// ровно то, что происходит с датаграммой, задержавшейся в пути.
 	packet := ipv4Packet(alice.config.Address.Addr(), bob.config.Address.Addr(), "запоздавший")
 	stale, err := alice.keys.Seal(nil, noise.FrameData, packet)

@@ -22,22 +22,22 @@ import (
 	"github.com/statamirov/lvpn/proto"
 )
 
-// MaxIdleTimeout — через сколько тишины QUIC признаёт соединение мёртвым.
+// MaxIdleTimeout - через сколько тишины QUIC признаёт соединение мёртвым.
 const MaxIdleTimeout = 30 * time.Second
 
-// KeepAlivePeriod — период PING-кадров QUIC, удерживающих NAT-биндинг.
+// KeepAlivePeriod - период PING-кадров QUIC, удерживающих NAT-биндинг.
 const KeepAlivePeriod = 10 * time.Second
 
-// QUICConfig — общие параметры соединения для клиента и сервера.
+// QUICConfig - общие параметры соединения для клиента и сервера.
 func QUICConfig() *quic.Config {
 	return &quic.Config{
 		// Дата-плейн живёт на датаграммах RFC 9221: они не переспрашиваются
-		// при потере, что для туннеля правильно — ретрансмиссией займётся
+		// при потере, что для туннеля правильно - ретрансмиссией займётся
 		// протокол внутри туннеля, а не мы.
 		EnableDatagrams: true,
 		MaxIdleTimeout:  MaxIdleTimeout,
 		KeepAlivePeriod: KeepAlivePeriod,
-		// Нужен ровно один управляющий поток — на нём идёт рукопожатие.
+		// Нужен ровно один управляющий поток - на нём идёт рукопожатие.
 		MaxIncomingStreams:    4,
 		MaxIncomingUniStreams: 0,
 	}
@@ -50,7 +50,7 @@ func QUICConfig() *quic.Config {
 const DefaultServerName = "localhost"
 
 // ServerTLS выпускает эфемерный самоподписанный сертификат на время работы
-// процесса. Клиент его не проверяет — доверие строится на ключе Noise, —
+// процесса. Клиент его не проверяет - доверие строится на ключе Noise, -
 // поэтому имя влияет только на то, что увидит активный пробинг.
 func ServerTLS(serverName string) (*tls.Config, error) {
 	if serverName == "" {
@@ -96,7 +96,7 @@ func ServerTLS(serverName string) (*tls.Config, error) {
 // клиента. Без верного ключа рукопожатие Noise не сойдётся, и подменивший
 // TLS-сертификат посредник дальше не пройдёт.
 //
-// serverName уезжает в ClientHello как SNI — открытым текстом, доступным
+// serverName уезжает в ClientHello как SNI - открытым текстом, доступным
 // любому DPI. Пустое значение означает ClientHello без SNI: в дикой природе
 // такого почти не бывает, и само по себе это заметный признак.
 func ClientTLS(serverName string) *tls.Config {

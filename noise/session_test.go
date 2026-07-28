@@ -17,7 +17,7 @@ func TestSessionRejectsReplay(t *testing.T) {
 	if _, _, err := server.Open(nil, frame); err != nil {
 		t.Fatalf("первый приём: %v", err)
 	}
-	// Тот же кадр повторно — классическая атака воспроизведением.
+	// Тот же кадр повторно - классическая атака воспроизведением.
 	if _, _, err := server.Open(nil, frame); !errors.Is(err, ErrReplay) {
 		t.Fatalf("повтор принят, ошибка: %v", err)
 	}

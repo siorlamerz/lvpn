@@ -80,7 +80,7 @@ func TestFromFDSurvivesClosingOriginal(t *testing.T) {
 	defer dev.Close()
 
 	// Дескриптор дублируется, поэтому исходный вызывающая сторона вправе
-	// закрыть сразу — на Android именно так и происходит.
+	// закрыть сразу - на Android именно так и происходит.
 	if err := unix.Close(devFD); err != nil {
 		t.Fatalf("закрытие исходного дескриптора: %v", err)
 	}

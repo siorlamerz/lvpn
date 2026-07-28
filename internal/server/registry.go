@@ -10,10 +10,10 @@ import (
 	"github.com/statamirov/lvpn/noise"
 )
 
-// registry — список доступа из двух источников.
+// registry - список доступа из двух источников.
 //
 // Пиры из конфигурации считаются администраторами: конфиг правит тот, у кого
-// есть доступ к серверу, и добавить туда запись — осознанное действие. Пиры
+// есть доступ к серверу, и добавить туда запись - осознанное действие. Пиры
 // из хранилища появляются по командам управления и всегда обычные, иначе
 // администратор мог бы наплодить себе подобных, а разграничение потеряло бы
 // смысл. Понизить пира из конфигурации до обычного можно явным role: "user".
@@ -143,7 +143,7 @@ func (r *registry) add(p PeerConfig) (PeerConfig, error) {
 	r.mu.Unlock()
 
 	if err := r.store.save(snapshot); err != nil {
-		// Откатываем добавление: пир, не переживший перезапуск, — хуже,
+		// Откатываем добавление: пир, не переживший перезапуск, хуже,
 		// чем честный отказ прямо сейчас.
 		r.mu.Lock()
 		delete(r.dynamic, p.PublicKey)
@@ -156,7 +156,7 @@ func (r *registry) add(p PeerConfig) (PeerConfig, error) {
 }
 
 // remove убирает пира из хранилища. Пиров из конфигурации не трогает:
-// их источник — файл конфигурации, и править его должен человек.
+// их источник - файл конфигурации, и править его должен человек.
 func (r *registry) remove(key noise.PublicKey) (PeerConfig, error) {
 	r.mu.Lock()
 	if _, isStatic := r.static[key]; isStatic {
@@ -198,7 +198,7 @@ func (r *registry) replaceStatic(peers []PeerConfig) []noise.PublicKey {
 	for key, old := range r.static {
 		fresh, kept := updated[key]
 		if !kept {
-			// Пир мог остаться разрешённым через хранилище — тогда рвать
+			// Пир мог остаться разрешённым через хранилище - тогда рвать
 			// соединение не за что, но роль он теряет.
 			if _, dynamic := r.dynamic[key]; !dynamic {
 				stale = append(stale, key)
@@ -224,7 +224,7 @@ func (r *registry) replaceStatic(peers []PeerConfig) []noise.PublicKey {
 	return stale
 }
 
-// denial — пир, потерявший право на доступ, и причина.
+// denial - пир, потерявший право на доступ, и причина.
 type denial struct {
 	key    noise.PublicKey
 	reason string
@@ -248,7 +248,7 @@ func (r *registry) denied(now time.Time) []denial {
 }
 
 // PeerUpdate описывает изменение подписки. Указатели отличают «не трогать»
-// от «выставить значение», а флаги очистки — от «снять ограничение».
+// от «выставить значение», а флаги очистки - от «снять ограничение».
 type PeerUpdate struct {
 	ExpiresAt   *time.Time
 	ClearExpiry bool
@@ -319,7 +319,7 @@ func (r *registry) addUsage(key noise.PublicKey, delta uint64) (exceeded bool) {
 
 	// Расход пиров из конфигурации считается только в памяти: их запись
 	// живёт в файле, который правит человек, и переписывать его сервер
-	// не станет. Квоты — механизм подписок, а подписки выдаются командами.
+	// не станет. Квоты - механизм подписок, а подписки выдаются командами.
 	if p, ok := r.static[key]; ok {
 		p.UsedBytes += delta
 		r.static[key] = p

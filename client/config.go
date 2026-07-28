@@ -10,33 +10,33 @@ import (
 	"github.com/statamirov/lvpn/noise"
 )
 
-// Config — конфигурация клиента.
+// Config - конфигурация клиента.
 type Config struct {
-	// Server — адрес сервера в виде host:port.
+	// Server - адрес сервера в виде host:port.
 	Server string `json:"server"`
-	// ServerKey — публичный ключ сервера. Именно он, а не TLS-сертификат,
+	// ServerKey - публичный ключ сервера. Именно он, а не TLS-сертификат,
 	// определяет, с кем мы согласны разговаривать.
 	ServerKey noise.PublicKey `json:"server_key"`
-	// PrivateKey — статический ключ клиента; его публичная часть должна
+	// PrivateKey - статический ключ клиента; его публичная часть должна
 	// быть в списке peers на сервере.
 	PrivateKey noise.PrivateKey `json:"private_key"`
 	// Name попадает в логи сервера, ни на что больше не влияет.
 	Name string `json:"name,omitempty"`
-	// TunName — имя интерфейса; пустое значение отдаёт выбор ядру.
+	// TunName - имя интерфейса; пустое значение отдаёт выбор ядру.
 	TunName string `json:"tun_name,omitempty"`
 	// FullTunnel заворачивает в туннель весь IPv4-трафик, кроме пути до сервера.
 	FullTunnel bool `json:"full_tunnel,omitempty"`
-	// Routes — дополнительные подсети поверх тех, что предложил сервер.
+	// Routes - дополнительные подсети поверх тех, что предложил сервер.
 	Routes []netip.Prefix `json:"routes,omitempty"`
 
-	// SNI — имя, которое уедет в ClientHello открытым текстом.
+	// SNI - имя, которое уедет в ClientHello открытым текстом.
 	// Пустое значение означает: взять хост из Server, если это не IP-адрес.
 	SNI string `json:"sni,omitempty"`
 
 	// DNS переопределяет резолверы, предложенные сервером.
 	DNS []netip.Addr `json:"dns,omitempty"`
 	// KeepSystemDNS запрещает трогать системные настройки DNS.
-	// По умолчанию клиент их меняет — иначе запросы уходят мимо туннеля
+	// По умолчанию клиент их меняет - иначе запросы уходят мимо туннеля
 	// и выдают провайдеру всё, что вы открываете.
 	KeepSystemDNS bool `json:"keep_system_dns,omitempty"`
 }
@@ -47,7 +47,7 @@ func (c Config) SNIOrDerived() string { return c.serverName() }
 
 // serverName выбирает SNI для ClientHello. Подключение по доменному имени
 // даёт связное рукопожатие даром: клиент HTTP/3 отправил бы ровно его.
-// При подключении по IP имя взять неоткуда — его задают явно.
+// При подключении по IP имя взять неоткуда - его задают явно.
 func (c Config) serverName() string {
 	if c.SNI != "" {
 		return c.SNI

@@ -16,35 +16,35 @@ import (
 const (
 	// FrameData несёт один IP-пакет из TUN.
 	FrameData byte = 0x01
-	// FrameKeepalive — пустой кадр, держит NAT-биндинг живым.
+	// FrameKeepalive - пустой кадр, держит NAT-биндинг живым.
 	FrameKeepalive byte = 0x02
 	// FrameRekeyInit начинает ротацию: инициатор шлёт свой эфемерный ключ.
 	FrameRekeyInit byte = 0x03
-	// FrameRekeyAck — ответчик принял новое поколение и шлёт свой ключ.
+	// FrameRekeyAck - ответчик принял новое поколение и шлёт свой ключ.
 	FrameRekeyAck byte = 0x04
-	// FrameRekeyDone — инициатор переключил отправку на новое поколение.
+	// FrameRekeyDone - инициатор переключил отправку на новое поколение.
 	FrameRekeyDone byte = 0x05
-	// FrameAdminRequest — команда управления от пира-администратора.
+	// FrameAdminRequest - команда управления от пира-администратора.
 	FrameAdminRequest byte = 0x06
-	// FrameAdminResponse — ответ сервера на команду управления.
+	// FrameAdminResponse - ответ сервера на команду управления.
 	FrameAdminResponse byte = 0x07
 )
 
 // Пороги ротации ключей.
 const (
-	// RekeyAfterTime — период плановой ротации. Ограничивает объём трафика,
+	// RekeyAfterTime - период плановой ротации. Ограничивает объём трафика,
 	// который раскрывается при компрометации одного поколения ключей.
 	RekeyAfterTime = 5 * time.Minute
-	// RekeyAfterFrames — ротация по объёму, если трафик идёт очень плотно.
+	// RekeyAfterFrames - ротация по объёму, если трафик идёт очень плотно.
 	RekeyAfterFrames uint64 = 1 << 30
-	// RejectAfterTime — после какого простоя без ротации сессия считается
+	// RejectAfterTime - после какого простоя без ротации сессия считается
 	// протухшей. Сторона, не сумевшая обновить ключи, обязана переподключиться.
 	RejectAfterTime = 3 * RekeyAfterTime
 )
 
-// HeaderSize — тип кадра с номером эпохи (1) + счётчик (8).
+// HeaderSize - тип кадра с номером эпохи (1) + счётчик (8).
 //
-// Номер эпохи занимает старшие четыре бита первого байта, тип кадра —
+// Номер эпохи занимает старшие четыре бита первого байта, тип кадра -
 // младшие. Так ротация ключей не удлиняет кадр: MTU туннеля от неё
 // не меняется, а получатель по одному байту понимает, каким поколением
 // ключей расшифровывать.
@@ -57,21 +57,21 @@ func packKind(epoch, kind byte) byte { return epoch<<4 | kind&kindMask }
 
 func unpackKind(b byte) (epoch, kind byte) { return b >> 4, b & kindMask }
 
-// Overhead — во сколько байт обходится один кадр поверх полезной нагрузки.
+// Overhead - во сколько байт обходится один кадр поверх полезной нагрузки.
 const Overhead = HeaderSize + tagSize
 
-// rejectAfterMessages — потолок счётчика, после которого ключ обязан смениться.
+// rejectAfterMessages - потолок счётчика, после которого ключ обязан смениться.
 // До переполнения nonce отсюда далеко, запас взят по образцу WireGuard.
 const rejectAfterMessages = uint64(1) << 60
 
 var (
 	// ErrKeyExpired означает, что сессия исчерпала ресурс ключа и нужен реконнект.
 	ErrKeyExpired = errors.New("noise: ключ сессии исчерпан, требуется новое рукопожатие")
-	// ErrReplay — кадр с уже виденным или слишком старым счётчиком.
+	// ErrReplay - кадр с уже виденным или слишком старым счётчиком.
 	ErrReplay = errors.New("noise: повтор или устаревший кадр")
-	// ErrDecrypt — кадр не прошёл проверку подлинности.
+	// ErrDecrypt - кадр не прошёл проверку подлинности.
 	ErrDecrypt = errors.New("noise: кадр не расшифровался")
-	// ErrWrongEpoch — кадр зашифрован поколением ключей, которого у нас нет.
+	// ErrWrongEpoch - кадр зашифрован поколением ключей, которого у нас нет.
 	ErrWrongEpoch = errors.New("noise: неизвестное поколение ключей")
 )
 
@@ -162,11 +162,11 @@ func (s *Session) Open(dst, frame []byte) (kind byte, out []byte, err error) {
 	return kind, out, nil
 }
 
-// windowSize — ширина окна антиповтора в кадрах. QUIC-датаграммы приходят
+// windowSize - ширина окна антиповтора в кадрах. QUIC-датаграммы приходят
 // по одному пути и переставляются в пределах единиц пакетов, 64 с запасом.
 const windowSize = 64
 
-// replayWindow — скользящее окно принятых счётчиков (RFC 6479, упрощённый вариант).
+// replayWindow - скользящее окно принятых счётчиков (RFC 6479, упрощённый вариант).
 type replayWindow struct {
 	mu     sync.Mutex
 	last   uint64
@@ -174,7 +174,7 @@ type replayWindow struct {
 	seen   bool
 }
 
-// mayAccept — дешёвая проверка до расшифровки: заведомо старое отсекаем сразу.
+// mayAccept - дешёвая проверка до расшифровки: заведомо старое отсекаем сразу.
 func (w *replayWindow) mayAccept(counter uint64) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()

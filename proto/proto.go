@@ -12,14 +12,14 @@ import (
 	"time"
 )
 
-// Version — версия протокола. Несовпадение отсекается на рукопожатии.
+// Version - версия протокола. Несовпадение отсекается на рукопожатии.
 //
 // Версия 2 добавила ротацию ключей сессии: клиент версии 1 не умеет
 // обновлять ключи и был бы отключён сервером по истечении срока жизни
 // поколения, поэтому его проще не пускать вовсе.
 const Version = 2
 
-// ALPN — идентификатор протокола в TLS-рукопожатии QUIC.
+// ALPN - идентификатор протокола в TLS-рукопожатии QUIC.
 //
 // Здесь стоит "h3" не потому, что мы говорим по HTTP/3, а потому, что
 // Initial-пакеты QUIC защищены ключами из опубликованной в RFC 9001 соли:
@@ -59,21 +59,21 @@ type HandshakeRequest struct {
 // как клиенту настроить свой конец туннеля.
 type HandshakeResponse struct {
 	Version int `json:"version"`
-	// Address — выданный виртуальный адрес с маской подсети туннеля.
+	// Address - выданный виртуальный адрес с маской подсети туннеля.
 	Address netip.Prefix `json:"address"`
-	// Server — виртуальный адрес сервера внутри туннеля.
+	// Server - виртуальный адрес сервера внутри туннеля.
 	Server netip.Addr `json:"server"`
 	// MTU, который клиент обязан выставить на своём TUN.
 	MTU int `json:"mtu"`
-	// KeepaliveSeconds — период пустых кадров для удержания NAT-биндинга.
+	// KeepaliveSeconds - период пустых кадров для удержания NAT-биндинга.
 	KeepaliveSeconds int `json:"keepalive"`
-	// Routes — подсети, которые сервер просит завернуть в туннель.
+	// Routes - подсети, которые сервер просит завернуть в туннель.
 	Routes []netip.Prefix `json:"routes,omitempty"`
-	// DNS — рекомендуемые резолверы (клиент применяет их по своему усмотрению).
+	// DNS - рекомендуемые резолверы (клиент применяет их по своему усмотрению).
 	DNS []netip.Addr `json:"dns,omitempty"`
 }
 
-// MaxClockSkew — допустимое расхождение часов при проверке свежести рукопожатия.
+// MaxClockSkew - допустимое расхождение часов при проверке свежести рукопожатия.
 const MaxClockSkew = 2 * time.Minute
 
 // Fresh проверяет, что рукопожатие не переигрывают из записи.
@@ -86,7 +86,7 @@ func (r HandshakeRequest) Fresh(now time.Time) bool {
 }
 
 // maxControlFrame ограничивает управляющие сообщения: рукопожатие занимает
-// сотни байт, всё остальное — попытка заставить нас выделить лишнюю память.
+// сотни байт, всё остальное - попытка заставить нас выделить лишнюю память.
 const maxControlFrame = 16 << 10
 
 // WriteFrame отправляет сообщение управляющего потока с 2-байтовым префиксом длины.
@@ -123,7 +123,7 @@ func ReadFrame(r io.Reader) ([]byte, error) {
 	return payload, nil
 }
 
-// EncodeJSON — краткая обёртка для нагрузок рукопожатия.
+// EncodeJSON - краткая обёртка для нагрузок рукопожатия.
 func EncodeJSON(v any) ([]byte, error) {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -132,7 +132,7 @@ func EncodeJSON(v any) ([]byte, error) {
 	return b, nil
 }
 
-// DecodeJSON — краткая обёртка для нагрузок рукопожатия.
+// DecodeJSON - краткая обёртка для нагрузок рукопожатия.
 func DecodeJSON(data []byte, v any) error {
 	if err := json.Unmarshal(data, v); err != nil {
 		return fmt.Errorf("proto: разбор: %w", err)

@@ -2,7 +2,7 @@
 //
 // Один и тот же набор команд обслуживают два канала: локальный unix-сокет
 // и управляющий поток внутри туннеля, доступный пирам с ролью администратора.
-// Формат общий намеренно — иначе два способа управления неизбежно разъехались
+// Формат общий намеренно - иначе два способа управления неизбежно разъехались
 // бы по возможностям.
 package adminapi
 
@@ -25,7 +25,7 @@ const (
 	CmdStatus = "status"
 )
 
-// Request — команда управления.
+// Request - команда управления.
 type Request struct {
 	Command string `json:"command"`
 	// Peer заполняется для peer.add.
@@ -36,34 +36,34 @@ type Request struct {
 	Update *UpdateSpec `json:"update,omitempty"`
 }
 
-// UpdateSpec — изменение подписки. Указатели отличают «не трогать» от
-// «выставить значение», отдельные флаги — от «снять ограничение».
+// UpdateSpec - изменение подписки. Указатели отличают «не трогать» от
+// «выставить значение», отдельные флаги - от «снять ограничение».
 type UpdateSpec struct {
 	// ExpiresAt в формате RFC 3339.
 	ExpiresAt string `json:"expires_at,omitempty"`
 	// ClearExpiry делает доступ бессрочным.
 	ClearExpiry bool `json:"clear_expiry,omitempty"`
-	// QuotaBytes — новый лимит трафика; ноль вместе с SetQuota снимает лимит.
+	// QuotaBytes - новый лимит трафика; ноль вместе с SetQuota снимает лимит.
 	QuotaBytes *uint64 `json:"quota_bytes,omitempty"`
-	// ResetUsage обнуляет израсходованный трафик — обычное действие
+	// ResetUsage обнуляет израсходованный трафик - обычное действие
 	// при продлении подписки на новый период.
 	ResetUsage bool `json:"reset_usage,omitempty"`
 }
 
-// PeerSpec — описание добавляемого пира. Поля строковые: протокол должен
+// PeerSpec - описание добавляемого пира. Поля строковые: протокол должен
 // оставаться читаемым и стабильным независимо от внутренних типов сервера.
 type PeerSpec struct {
 	Name      string `json:"name,omitempty"`
 	PublicKey string `json:"public_key"`
-	// Address закрепляет виртуальный адрес. Пусто — выдать из пула.
+	// Address закрепляет виртуальный адрес. Пусто - выдать из пула.
 	Address string `json:"address,omitempty"`
-	// ExpiresAt в формате RFC 3339. Пусто — бессрочно.
+	// ExpiresAt в формате RFC 3339. Пусто - бессрочно.
 	ExpiresAt string `json:"expires_at,omitempty"`
-	// QuotaBytes — лимит трафика в байтах. Ноль — безлимит.
+	// QuotaBytes - лимит трафика в байтах. Ноль - безлимит.
 	QuotaBytes uint64 `json:"quota_bytes,omitempty"`
 }
 
-// Response — ответ на команду.
+// Response - ответ на команду.
 type Response struct {
 	OK    bool   `json:"ok"`
 	Error string `json:"error,omitempty"`
@@ -73,14 +73,14 @@ type Response struct {
 	Status *StatusView `json:"status,omitempty"`
 }
 
-// PeerView — пир глазами управления.
+// PeerView - пир глазами управления.
 type PeerView struct {
 	Name      string `json:"name,omitempty"`
 	PublicKey string `json:"public_key"`
 	Address   string `json:"address,omitempty"`
 	Role      string `json:"role"`
 	ExpiresAt string `json:"expires_at,omitempty"`
-	// QuotaBytes и UsedBytes — лимит трафика и расход. Ноль в квоте
+	// QuotaBytes и UsedBytes - лимит трафика и расход. Ноль в квоте
 	// означает безлимит.
 	QuotaBytes uint64 `json:"quota_bytes,omitempty"`
 	UsedBytes  uint64 `json:"used_bytes,omitempty"`
@@ -93,7 +93,7 @@ type PeerView struct {
 	TxBytes   uint64 `json:"tx_bytes,omitempty"`
 }
 
-// StatusView — сводка по серверу.
+// StatusView - сводка по серверу.
 type StatusView struct {
 	Subnet    string `json:"subnet"`
 	Address   string `json:"address"`
@@ -101,11 +101,11 @@ type StatusView struct {
 	Peers     int    `json:"peers"`
 	Connected int    `json:"connected"`
 	Uptime    string `json:"uptime"`
-	// Listen — то, что стоит в конфигурации сервера, например ":443".
+	// Listen - то, что стоит в конфигурации сервера, например ":443".
 	// Публичный адрес сервер не знает: снаружи он может быть за NAT
 	// или за несколькими адресами сразу.
 	Listen string `json:"listen"`
-	// TLSServerName — имя в сертификате. Клиенту оно нужно как значение
+	// TLSServerName - имя в сертификате. Клиенту оно нужно как значение
 	// sni, чтобы обе стороны выглядели согласованно.
 	TLSServerName string `json:"tls_server_name,omitempty"`
 }

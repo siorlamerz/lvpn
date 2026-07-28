@@ -1,8 +1,8 @@
 // Пример встраивания ядра в собственное приложение.
 //
 // Показывает основной сценарий мобильного клиента: приложение само получает
-// от системы туннельный дескриптор — на Android через VpnService.Builder,
-// на iOS через NEPacketTunnelProvider — и передаёт его ядру. Система там же
+// от системы туннельный дескриптор - на Android через VpnService.Builder,
+// на iOS через NEPacketTunnelProvider - и передаёт его ядру. Система там же
 // настраивает адрес, маршруты и DNS, поэтому настройщик сети подставляется
 // пустой.
 //
@@ -43,7 +43,7 @@ func main() {
 func run(configPath string, fd, mtu int) error {
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
-	// Конфигурация — тот же client.json, что читает штатный клиент.
+	// Конфигурация - тот же client.json, что читает штатный клиент.
 	// Приложение вправе собрать её и в памяти: поля публичные.
 	cfg, err := client.LoadConfig(configPath)
 	if err != nil {
@@ -54,7 +54,7 @@ func run(configPath string, fd, mtu int) error {
 
 	if fd >= 0 {
 		// Дескриптор дублируется внутри, поэтому исходный можно закрыть
-		// сразу после вызова — Android именно так и делает.
+		// сразу после вызова - Android именно так и делает.
 		dev, err := device.FromFD(fd, "tun0", mtu)
 		if err != nil {
 			return err

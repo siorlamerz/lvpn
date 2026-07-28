@@ -65,7 +65,9 @@ usage() {
 Параметры туннеля:
       --port PORT        порт VPN, UDP (по умолчанию 443)
       --subnet CIDR      подсеть туннеля (по умолчанию 10.9.0.0/24)
-      --sni NAME         имя для ClientHello и сертификата
+      --sni NAME         имя для ClientHello и сертификата.
+                         Обязательно при подключении по IP: без него
+                         ClientHello уйдёт без SNI и будет выделяться
       --name NAME        имя этого клиента в списках (по умолчанию имя хоста)
       --dns "A,B"        резолверы для клиентов (по умолчанию 1.1.1.1)
 
@@ -79,7 +81,7 @@ usage() {
   -h, --help             эта справка
 
 Примеры:
-  ./deploy.sh -H 2.26.0.149 -p --full-tunnel
+  ./deploy.sh -H 2.26.0.149 -p --sni vpn.example.com --full-tunnel
   ./deploy.sh -H 2.26.0.149 -i ~/.ssh/id_ed25519 --full-tunnel
   ./deploy.sh -H vpn.example.com --sni vpn.example.com --client-service
 EOF
@@ -152,6 +154,40 @@ scp_to() {
 # ── Проверка окружения ───────────────────────────────────────────────────
 
 need() { command -v "$1" >/dev/null 2>&1 || die "не найдена команда $1${2:+ ($2)}"; }
+
+# is_ip сообщает, что строка — литеральный IP-адрес, а не доменное имя.
+is_ip() {
+    [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] || [[ "$1" == *:* ]]
+}
+
+# resolve_sni решает, какое имя уйдёт в ClientHello и в сертификат.
+#
+# Подставлять сюда адрес сервера нельзя: IP в SNI не встречается у
+# настоящих клиентов и работает как примета, а не как маскировка.
+# Отсюда три случая, и в каждом делаем разное.
+resolve_sni() {
+    SNI_JSON=""
+    TLS_NAME_JSON=""
+
+    if [[ -n "$SNI" ]]; then
+        # Имя задали явно — используем на обеих сторонах.
+        SNI_JSON=$'\n  "sni": "'"$SNI"'",'
+        TLS_NAME_JSON=$'\n  "tls_server_name": "'"$SNI"'",'
+        return
+    fi
+
+    if ! is_ip "$REMOTE_HOST"; then
+        # Подключение по доменному имени: клиент выведет SNI из адреса сам,
+        # в конфигурацию его писать незачем.
+        TLS_NAME_JSON=$'\n  "tls_server_name": "'"$REMOTE_HOST"'",'
+        return
+    fi
+
+    # Подключение по IP без указанного имени: ClientHello уйдёт без SNI.
+    # Придумывать чужой домен за пользователя мы не станем — это его выбор.
+    warn "подключение по IP без --sni: ClientHello уйдёт без SNI, что выделяет трафик"
+    info "задайте --sni <имя>, чтобы рукопожатие выглядело как обычный HTTP/3"
+}
 
 # ssh_failure_hint переводит типовые отказы ssh в конкретное действие.
 ssh_failure_hint() {
@@ -373,19 +409,17 @@ if (( SERVER_INSTALLED )); then
     SERVER_PUB="$(awk '/public_key/ {print $2}' <<<"$SERVER_KEYS")"
     [[ -n "$SERVER_PRIV" && -n "$SERVER_PUB" ]] || die "не удалось сгенерировать ключи сервера"
 
-    SNI="${SNI:-$REMOTE_HOST}"
+    resolve_sni
 
     # Клиент попадает в конфигурацию, а значит становится администратором:
     # с этой машины разворачивали сервер, и управлять доступом логично отсюда.
     cat >"$WORKDIR/server.json" <<EOF
 {
-  "listen": ":$VPN_PORT",
-  "tls_server_name": "$SNI",
+  "listen": ":$VPN_PORT",$TLS_NAME_JSON
 
   "private_key": "$SERVER_PRIV",
 
   "subnet": "$SUBNET",
-  "mtu": 1200,
 
   "setup_nat": true,
   "egress_interface": "$EGRESS_IFACE",
@@ -456,7 +490,7 @@ fi
 
 step "Установка клиента"
 
-SNI="${SNI:-$REMOTE_HOST}"
+resolve_sni
 FULL_TUNNEL_JSON=false
 (( FULL_TUNNEL )) && FULL_TUNNEL_JSON=true
 
@@ -466,8 +500,7 @@ cat >"$WORKDIR/client.json" <<EOF
   "server_key": "$SERVER_PUB",
   "private_key": "$CLIENT_PRIV",
 
-  "name": "$CLIENT_NAME",
-  "sni": "$SNI",
+  "name": "$CLIENT_NAME",$SNI_JSON
   "full_tunnel": $FULL_TUNNEL_JSON
 }
 EOF

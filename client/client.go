@@ -21,6 +21,10 @@ import (
 	"github.com/statamirov/lvpn/transport"
 )
 
+// maxProbeSize заведомо превышает любой возможный предел датаграммы,
+// поэтому запрос такого размера всегда возвращает ошибку с пределом.
+const maxProbeSize = 64 << 10
+
 const (
 	dialTimeout      = 15 * time.Second
 	handshakeTimeout = 10 * time.Second
@@ -57,6 +61,7 @@ type Client struct {
 	// Предупреждения о настройке не должны повторяться на каждом
 	// переподключении: обрыв связи их не делает новее.
 	warnedSNI bool
+	warnedMTU bool
 }
 
 // warnOnce пишет предупреждение только при первом срабатывании.
@@ -180,6 +185,9 @@ func (c *Client) runSession(ctx context.Context) error {
 		return err
 	}
 	defer sess.stream.Close()
+
+	// Сервер называет желаемый MTU, но пролезет ли он — знает только путь.
+	cfg.MTU = c.effectiveMTU(conn, cfg.MTU)
 
 	if err := c.applyConfig(cfg, conn.RemoteAddr()); err != nil {
 		return err
@@ -365,6 +373,47 @@ func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) e
 	return c.net.Apply(settings)
 }
 
+// effectiveMTU выясняет, какой внутренний пакет реально пролезает.
+//
+// Предел зависит не только от пути, но и от QUIC: до определения MTU пути
+// quic-go шлёт пакеты по 1280 байт, и внутренний пакет крупнее ~1227 не
+// поместится, даже если путь держит 1500. Настроить интерфейс по желаемому
+// значению значило бы получить молчаливую поломку: мелкий трафик ходит,
+// крупный пропадает.
+//
+// Заведомо огромная датаграмма гарантированно не проходит проверку размера,
+// поэтому предел возвращается ошибкой — в сеть при этом ничего не уходит.
+func (c *Client) effectiveMTU(conn *quic.Conn, want int) int {
+	err := conn.SendDatagram(make([]byte, maxProbeSize))
+	if err == nil {
+		// Предел выше 64 КБ — такого не бывает, но полагаться на удачу незачем.
+		return want
+	}
+
+	var tooLarge *quic.DatagramTooLargeError
+	if !errors.As(err, &tooLarge) {
+		c.log.Debug("не удалось измерить предел датаграмм", "error", err)
+		return want
+	}
+
+	fits := int(tooLarge.MaxDatagramPayloadSize) - noise.Overhead
+	if fits <= 0 {
+		return want
+	}
+	if fits >= want {
+		return want
+	}
+
+	// Понижаем только у себя: MTU интерфейса определяет MSS, который клиент
+	// анонсирует в TCP, поэтому удалённая сторона тоже начнёт слать пакеты
+	// поменьше — обратное направление чинится вместе с прямым.
+	c.warnOnce(&c.warnedMTU,
+		"MTU уменьшен под фактический предел пути; "+
+			"если так каждый раз, пропишите это значение в mtu на сервере",
+		"сервер_предложил", want, "применено", fits)
+	return fits
+}
+
 // serverIP достаёт адрес сервера из адреса QUIC-соединения.
 func serverIP(addr net.Addr) (netip.Addr, error) {
 	udpAddr, ok := addr.(*net.UDPAddr)
@@ -402,11 +451,17 @@ func (c *Client) tunLoop(ctx context.Context, s *session) error {
 		if err := s.conn.SendDatagram(out); err != nil {
 			var tooLarge *quic.DatagramTooLargeError
 			if errors.As(err, &tooLarge) {
-				// Пакет не влез в датаграмму: MTU туннеля выше того, что
-				// реально держит путь. Роняем пакет — так же поступает
-				// маршрутизатор, а хосты подстроятся через Path MTU Discovery.
-				c.log.Debug("пакет не влез в датаграмму",
-					"size", n, "limit", tooLarge.MaxDatagramPayloadSize)
+				// MTU туннеля выше того, что реально держит путь. Сам пакет
+				// роняем, как поступил бы маршрутизатор, но молчать об этом
+				// нельзя: снаружи это выглядит как «интернет не работает» —
+				// мелкие пакеты ходят, крупные пропадают. Предупреждаем один
+				// раз, чтобы не залить журнал на каждом пакете.
+				maxInner := int(tooLarge.MaxDatagramPayloadSize) - noise.Overhead
+				c.warnOnce(&c.warnedMTU,
+					"пакеты не помещаются в туннель: MTU слишком велик — "+
+						"мелкий трафик пройдёт, крупный будет теряться; "+
+						"уменьшите mtu в конфигурации сервера",
+					"mtu", s.mtu, "подходит", maxInner)
 				continue
 			}
 			return fmt.Errorf("client: отправка датаграммы: %w", err)

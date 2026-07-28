@@ -158,7 +158,7 @@ ssh root@SERVER 'ip route show default'
   "tls_server_name": "vpn.example.com",
 
   "subnet": "10.9.0.0/24",
-  "mtu": 1400,
+  "mtu": 1200,
 
   "setup_nat": true,
   "egress_interface": "ens3",
@@ -324,7 +324,7 @@ sudo lvpn-client -config /etc/lvpn/client.json -log-level debug
 
 ```
 level=INFO msg="DNS направлен в туннель" dns="[1.1.1.1 8.8.8.8]" interface=tun0
-level=INFO msg="туннель поднят" interface=tun0 address=10.9.0.10/24 server=1.2.3.4:443 mtu=1400
+level=INFO msg="туннель поднят" interface=tun0 address=10.9.0.10/24 server=1.2.3.4:443 mtu=1200
 ```
 
 В логе сервера должно появиться `msg="пир подключился"`.
@@ -491,7 +491,7 @@ systemctl restart lvpn
 | `срок доступа истёк` | продлите: `lvpn-ctl peer renew` |
 | туннель поднялся, `ping 10.9.0.1` молчит | `debug`-лог сервера: `кадр отброшен`, `пакет с чужим адресом отправителя` |
 | `ping` идёт, интернета нет | NAT, см. шаг 7 |
-| медленно или рвётся на больших пакетах | MTU: `ping -M do -s 1372 10.9.0.1`; не проходит — снизьте `mtu` до 1280 |
+| соединение есть, но сайты не грузятся | завышен MTU: мелкие пакеты ходят, крупные теряются. Проверьте `ping -M do -s 1172 10.9.0.1` и журнал клиента |
 | `timeout: no recent network activity` то есть, то нет | пакеты режут по пути |
 
 **Доходят ли пакеты вообще** — на сервере во время попытки подключения:

@@ -211,3 +211,40 @@ func run(name string, args ...string) error {
 func isExists(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "exists")
 }
+
+// ipv6BlockMetric ставит запрещающий маршрут впереди системного: чем меньше
+// метрика, тем выше приоритет.
+const ipv6BlockMetric = "1"
+
+// HasIPv6Connectivity сообщает, есть ли у системы маршрут по умолчанию для
+// IPv6. Без него блокировать нечего и трогать таблицу маршрутов незачем.
+func HasIPv6Connectivity() bool {
+	out, err := exec.Command("ip", "-6", "route", "show", "default").Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(out), "default")
+}
+
+// BlockIPv6 запрещает весь исходящий IPv6 на время работы туннеля.
+//
+// Туннель возит только IPv4, поэтому при включённом полном туннеле IPv6-трафик
+// уходил бы мимо него с настоящим адресом. Для сайта с поддержкой IPv6 это
+// означает, что он видит реальный адрес, хотя пользователь считает себя
+// скрытым, - утечка обиднее любой другой, потому что незаметна.
+//
+// Запрещающий маршрут выбран вместо отключения IPv6 через sysctl намеренно:
+// он снимается одной командой и не трогает настройки интерфейсов, которые
+// потом пришлось бы восстанавливать.
+func BlockIPv6() error {
+	err := run("ip", "-6", "route", "add", "unreachable", "default", "metric", ipv6BlockMetric)
+	if err != nil && !isExists(err) {
+		return err
+	}
+	return nil
+}
+
+// UnblockIPv6 снимает запрет, поставленный BlockIPv6.
+func UnblockIPv6() error {
+	return run("ip", "-6", "route", "del", "unreachable", "default", "metric", ipv6BlockMetric)
+}

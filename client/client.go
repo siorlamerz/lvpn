@@ -65,8 +65,9 @@ type Client struct {
 
 	// Предупреждения о настройке не должны повторяться на каждом
 	// переподключении: обрыв связи их не делает новее.
-	warnedSNI bool
-	warnedMTU bool
+	warnedSNI  bool
+	warnedMTU  bool
+	warnedIPv6 bool
 }
 
 // warnOnce пишет предупреждение только при первом срабатывании.
@@ -372,6 +373,7 @@ func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) e
 		MTU:        cfg.MTU,
 		DNS:        c.cfg.resolvers(cfg.DNS),
 		FullTunnel: c.cfg.FullTunnel,
+		BlockIPv6:  !c.cfg.KeepIPv6,
 	}
 
 	routes := append(append([]netip.Prefix{}, cfg.Routes...), c.cfg.Routes...)
@@ -396,6 +398,12 @@ func (c *Client) applyConfig(cfg proto.HandshakeResponse, serverAddr net.Addr) e
 			return err
 		}
 		settings.ServerIP = ip
+
+		if c.cfg.KeepIPv6 {
+			c.warnOnce(&c.warnedIPv6,
+				"IPv6 оставлен включённым при полном туннеле: этот трафик пойдёт "+
+					"мимо туннеля с настоящим адресом (keep_ipv6)")
+		}
 	}
 
 	if len(cfg.DNS) > 0 && len(settings.DNS) == 0 {

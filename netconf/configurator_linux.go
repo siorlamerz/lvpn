@@ -14,10 +14,11 @@ import (
 type System struct {
 	log *slog.Logger
 
-	iface   string
-	applied netip.Prefix // адрес, уже настроенный на интерфейсе
-	pinned  netip.Addr   // адрес сервера, выведенный из-под туннеля
-	dnsSet  bool
+	iface       string
+	applied     netip.Prefix // адрес, уже настроенный на интерфейсе
+	pinned      netip.Addr   // адрес сервера, выведенный из-под туннеля
+	dnsSet      bool
+	ipv6Blocked bool
 
 	// Предупреждения не должны повторяться на каждом переподключении:
 	// обрыв связи не делает их новее.
@@ -62,8 +63,32 @@ func (s *System) Apply(cfg Settings) error {
 	}
 
 	if cfg.FullTunnel {
-		return s.enableFullTunnel(cfg)
+		if err := s.enableFullTunnel(cfg); err != nil {
+			return err
+		}
 	}
+	return s.applyIPv6Policy(cfg)
+}
+
+// applyIPv6Policy закрывает утечку IPv6 при полном туннеле.
+//
+// В раздельном туннеле запрещать IPv6 незачем: пользователь сознательно
+// оставил часть трафика вне туннеля, и обрубать ему половину интернета
+// мы не вправе.
+func (s *System) applyIPv6Policy(cfg Settings) error {
+	if !cfg.FullTunnel || !cfg.BlockIPv6 || s.ipv6Blocked {
+		return nil
+	}
+	if !HasIPv6Connectivity() {
+		// Блокировать нечего: у системы и так нет выхода в IPv6.
+		return nil
+	}
+
+	if err := BlockIPv6(); err != nil {
+		return err
+	}
+	s.ipv6Blocked = true
+	s.log.Info("исходящий IPv6 запрещён: туннель возит только IPv4")
 	return nil
 }
 
@@ -150,6 +175,13 @@ func (s *System) Close() error {
 			s.log.Debug("не удалось снять маршрут до сервера", "error", err)
 		}
 		s.pinned = netip.Addr{}
+	}
+	if s.ipv6Blocked {
+		if err := UnblockIPv6(); err != nil {
+			s.log.Warn("не удалось снять запрет IPv6, снимите вручную",
+				"команда", "ip -6 route del unreachable default metric 1", "error", err)
+		}
+		s.ipv6Blocked = false
 	}
 	// Маршруты, привязанные к интерфейсу, ядро снимет вместе с ним.
 	return nil

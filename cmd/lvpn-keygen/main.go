@@ -9,12 +9,19 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/siorlamerz/lvpn/internal/version"
 	"github.com/siorlamerz/lvpn/noise"
 )
 
 func main() {
 	quiet := flag.Bool("quiet", false, "печатать только приватный ключ")
+	showVersion := flag.Bool("version", false, "показать версию и выйти")
 	flag.Parse()
+
+	if *showVersion {
+		version.Print("lvpn-keygen")
+		return
+	}
 
 	priv, pub, err := noise.GenerateKey()
 	if err != nil {

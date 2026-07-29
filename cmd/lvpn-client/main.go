@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/siorlamerz/lvpn/client"
+	"github.com/siorlamerz/lvpn/internal/version"
 )
 
 func main() {
@@ -18,7 +19,13 @@ func main() {
 	logLevel := flag.String("log-level", "info", "уровень логирования: debug, info, warn, error")
 	server := flag.String("server", "", "адрес сервера host:port (переопределяет конфиг)")
 	full := flag.Bool("full-tunnel", false, "завернуть в туннель весь трафик")
+	showVersion := flag.Bool("version", false, "показать версию и выйти")
 	flag.Parse()
+
+	if *showVersion {
+		version.Print("lvpn-client")
+		return
+	}
 
 	if err := run(*configPath, *logLevel, *server, *full); err != nil {
 		fmt.Fprintln(os.Stderr, "ошибка:", err)

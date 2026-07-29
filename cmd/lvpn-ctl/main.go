@@ -18,6 +18,7 @@ import (
 	"github.com/siorlamerz/lvpn/client"
 	"github.com/siorlamerz/lvpn/internal/adminapi"
 	"github.com/siorlamerz/lvpn/internal/server"
+	"github.com/siorlamerz/lvpn/internal/version"
 )
 
 func main() {
@@ -42,6 +43,7 @@ func usage() string {
 Подключение:
   -socket PATH   локальный сокет сервера (по умолчанию ` + server.DefaultAdminSocket + `)
   -remote PATH   конфиг клиента-администратора для управления по туннелю
+  -version       показать версию и выйти
 
 Примеры:
   lvpn-ctl peer list
@@ -62,9 +64,15 @@ func run(args []string) error {
 	socket := flags.String("socket", server.DefaultAdminSocket, "unix-сокет сервера")
 	remote := flags.String("remote", "", "конфиг клиента-администратора для управления по туннелю")
 	asJSON := flags.Bool("json", false, "выводить ответ как JSON")
+	showVersion := flags.Bool("version", false, "показать версию и выйти")
 
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+
+	if *showVersion {
+		version.Print("lvpn-ctl")
+		return nil
 	}
 
 	rest := flags.Args()

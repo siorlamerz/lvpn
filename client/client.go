@@ -45,6 +45,9 @@ type Options struct {
 	Network netconf.Configurator
 	// Logger - журнал. Пусто - журнал отключён.
 	Logger *slog.Logger
+	// OnState вызывается при каждой смене состояния туннеля. Нужен тем,
+	// кто показывает состояние в интерфейсе приложения.
+	OnState StateFunc
 }
 
 // Client держит состояние подключения. Устройство создаётся один раз после
@@ -57,6 +60,8 @@ type Client struct {
 	dev      device.Device
 	net      netconf.Configurator
 	ownedDev bool // устройство открыли мы, значит нам его и закрывать
+
+	status status
 
 	// Предупреждения о настройке не должны повторяться на каждом
 	// переподключении: обрыв связи их не делает новее.
@@ -92,12 +97,22 @@ func NewWithOptions(cfg Config, opts Options) *Client {
 		network = defaultConfigurator(log)
 	}
 
-	return &Client{
+	c := &Client{
 		cfg: cfg,
 		log: log,
 		dev: opts.Device,
 		net: network,
 	}
+	c.status.onState = opts.OnState
+	return c
+}
+
+// Status возвращает снимок состояния туннеля. Безопасен для вызова
+// из любой горутины в любой момент, в том числе до запуска.
+func (c *Client) Status() Status {
+	s := c.status.snapshot()
+	s.Server = c.cfg.Server
+	return s
 }
 
 // Run подключается к серверу и держит туннель, переподключаясь при обрывах,
@@ -108,13 +123,16 @@ func (c *Client) Run(ctx context.Context) error {
 	backoff := minBackoff
 	for {
 		start := time.Now()
+		c.status.set(StateConnecting, "")
 		err := c.runSession(ctx)
 
 		if ctx.Err() != nil {
+			c.status.set(StateStopped, "")
 			return nil
 		}
 		if errors.Is(err, errAuthRejected) {
 			// Сервер нас не признал - повторять бессмысленно, ключ не изменится.
+			c.status.set(StateStopped, err.Error())
 			return err
 		}
 		c.log.Warn("сессия завершена", "error", err, "uptime", time.Since(start).Truncate(time.Second))
@@ -125,9 +143,12 @@ func (c *Client) Run(ctx context.Context) error {
 			backoff = minBackoff
 		}
 
+		c.status.set(StateReconnecting, errorText(err))
+
 		c.log.Info("переподключение", "через", backoff)
 		select {
 		case <-ctx.Done():
+			c.status.set(StateStopped, "")
 			return nil
 		case <-time.After(backoff):
 		}
@@ -138,6 +159,14 @@ func (c *Client) Run(ctx context.Context) error {
 
 // errAuthRejected отделяет отказ по ключу от временных сетевых ошибок.
 var errAuthRejected = errors.New("client: сервер отклонил ключ")
+
+// errorText приводит ошибку к строке, годной для показа пользователю.
+func errorText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
 
 // session - состояние одного установленного туннеля.
 type session struct {
@@ -192,6 +221,9 @@ func (c *Client) runSession(ctx context.Context) error {
 	if err := c.applyConfig(cfg, conn.RemoteAddr()); err != nil {
 		return err
 	}
+
+	c.status.setTunnel(c.dev.Name(), cfg.Address, cfg.MTU)
+	c.status.set(StateConnected, "")
 
 	c.log.Info("туннель поднят",
 		"interface", c.dev.Name(),
@@ -448,7 +480,9 @@ func (c *Client) tunLoop(ctx context.Context, s *session) error {
 		if err != nil {
 			return err
 		}
-		if err := s.conn.SendDatagram(out); err != nil {
+		if err := s.conn.SendDatagram(out); err == nil {
+			c.status.tx.Add(uint64(n))
+		} else {
 			var tooLarge *quic.DatagramTooLargeError
 			if errors.As(err, &tooLarge) {
 				// MTU туннеля выше того, что реально держит путь. Сам пакет
@@ -493,6 +527,7 @@ func (c *Client) datagramLoop(ctx context.Context, s *session) error {
 		if kind != noise.FrameData {
 			continue
 		}
+		c.status.rx.Add(uint64(len(packet)))
 		if _, err := c.dev.Write(packet); err != nil {
 			c.log.Debug("не удалось записать пакет в TUN", "error", err)
 		}

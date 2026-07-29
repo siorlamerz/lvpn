@@ -82,14 +82,39 @@ func LoadConfig(path string) (Config, error) {
 		return Config{}, fmt.Errorf("client: чтение конфига: %w", err)
 	}
 
+	cfg, err := ParseConfig(data)
+	if err != nil {
+		return Config{}, fmt.Errorf("%w (файл %s)", err, path)
+	}
+	return cfg, nil
+}
+
+// ParseConfig разбирает конфигурацию из памяти.
+//
+// Нужен встраиваемым приложениям: у них конфигурация приходит из хранилища
+// платформы или по сети, а не из файла на диске.
+func ParseConfig(data []byte) (Config, error) {
 	var cfg Config
 	if err := json.Unmarshal(data, &cfg); err != nil {
-		return Config{}, fmt.Errorf("client: разбор конфига %s: %w", path, err)
+		return Config{}, fmt.Errorf("client: разбор конфигурации: %w", err)
 	}
 	if err := cfg.validate(); err != nil {
 		return Config{}, err
 	}
 	return cfg, nil
+}
+
+// GenerateKeyPair создаёт пару ключей клиента в виде строк base64.
+//
+// Обёртка над noise.GenerateKey для тех, кому неудобно тянуть отдельный
+// пакет ради одной операции, - например для мобильного фасада, где через
+// границу проходят только простые типы.
+func GenerateKeyPair() (privateKey, publicKey string, err error) {
+	priv, pub, err := noise.GenerateKey()
+	if err != nil {
+		return "", "", err
+	}
+	return priv.String(), pub.String(), nil
 }
 
 func (c Config) validate() error {

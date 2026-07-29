@@ -4,6 +4,7 @@ package client
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -48,6 +49,14 @@ type Options struct {
 	// OnState вызывается при каждой смене состояния туннеля. Нужен тем,
 	// кто показывает состояние в интерфейсе приложения.
 	OnState StateFunc
+	// ProtectSocket выводит сокет из-под туннеля до подключения.
+	//
+	// Обязателен на Android: там VpnService заворачивает в туннель весь
+	// трафик приложения, включая его собственный. Без защиты пакеты QUIC
+	// ушли бы в туннель, который они же и обслуживают, и подключение
+	// не состоялось бы никогда. На платформах, где такой проблемы нет,
+	// поле оставляют пустым.
+	ProtectSocket func(fd uintptr) error
 }
 
 // Client держит состояние подключения. Устройство создаётся один раз после
@@ -57,6 +66,7 @@ type Client struct {
 	cfg Config
 	log *slog.Logger
 
+	opts     Options
 	dev      device.Device
 	net      netconf.Configurator
 	ownedDev bool // устройство открыли мы, значит нам его и закрывать
@@ -99,10 +109,11 @@ func NewWithOptions(cfg Config, opts Options) *Client {
 	}
 
 	c := &Client{
-		cfg: cfg,
-		log: log,
-		dev: opts.Device,
-		net: network,
+		cfg:  cfg,
+		log:  log,
+		opts: opts,
+		dev:  opts.Device,
+		net:  network,
 	}
 	c.status.onState = opts.OnState
 	return c
@@ -204,7 +215,7 @@ func (c *Client) runSession(ctx context.Context) error {
 			"что само по себе выделяет трафик - задайте sni в конфиге")
 	}
 
-	conn, err := quic.DialAddr(dialCtx, c.cfg.Server, tlsConf, transport.QUICConfig())
+	conn, err := c.dial(dialCtx, tlsConf)
 	if err != nil {
 		return fmt.Errorf("client: подключение к %s: %w", c.cfg.Server, err)
 	}
@@ -259,6 +270,57 @@ func (c *Client) runSession(ctx context.Context) error {
 	}
 
 	return err
+}
+
+// dial устанавливает QUIC-соединение с сервером.
+//
+// Без защиты сокета всё сводится к DialAddr. Если же защита нужна, сокет
+// приходится создавать самим: quic-go делает это внутри, и добраться до
+// дескриптора после было бы уже поздно.
+func (c *Client) dial(ctx context.Context, tlsConf *tls.Config) (*quic.Conn, error) {
+	if c.opts.ProtectSocket == nil {
+		return quic.DialAddr(ctx, c.cfg.Server, tlsConf, transport.QUICConfig())
+	}
+
+	remote, err := net.ResolveUDPAddr("udp", c.cfg.Server)
+	if err != nil {
+		return nil, fmt.Errorf("разбор адреса сервера: %w", err)
+	}
+
+	// Слушаем на произвольном порту: адрес назначения задаётся при Dial.
+	local, err := net.ListenUDP("udp", &net.UDPAddr{})
+	if err != nil {
+		return nil, fmt.Errorf("создание сокета: %w", err)
+	}
+
+	if err := protectConn(local, c.opts.ProtectSocket); err != nil {
+		local.Close()
+		return nil, err
+	}
+
+	conn, err := quic.Dial(ctx, local, remote, tlsConf, transport.QUICConfig())
+	if err != nil {
+		local.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+// protectConn достаёт дескриптор сокета и отдаёт его приложению.
+func protectConn(conn *net.UDPConn, protect func(uintptr) error) error {
+	raw, err := conn.SyscallConn()
+	if err != nil {
+		return fmt.Errorf("доступ к дескриптору сокета: %w", err)
+	}
+
+	var protectErr error
+	if err := raw.Control(func(fd uintptr) { protectErr = protect(fd) }); err != nil {
+		return fmt.Errorf("доступ к дескриптору сокета: %w", err)
+	}
+	if protectErr != nil {
+		return fmt.Errorf("защита сокета: %w", protectErr)
+	}
+	return nil
 }
 
 func (c *Client) handshake(ctx context.Context, conn *quic.Conn) (*session, proto.HandshakeResponse, error) {

@@ -38,6 +38,20 @@ type Logger interface {
 	Log(level string, message string)
 }
 
+// SocketProtector выводит сокет ядра из-под туннеля.
+//
+// Обязателен на Android: VpnService заворачивает в туннель весь трафик
+// приложения, включая его собственный, и без защиты пакеты QUIC ушли бы
+// в туннель, который они же и обслуживают. Реализуется вызовом
+// VpnService.protect(fd).
+//
+// На iOS не нужен: NEPacketTunnelProvider трафик расширения в туннель
+// не заворачивает.
+type SocketProtector interface {
+	// Protect возвращает true, если сокет удалось вывести из-под туннеля.
+	Protect(fd int) bool
+}
+
 // StateListener получает уведомления о смене состояния туннеля.
 type StateListener interface {
 	// OnState вызывается со снимком состояния в виде JSON, как его
@@ -51,12 +65,13 @@ type StateListener interface {
 // из любого потока, в том числе из потока интерфейса: ничего блокирующего
 // в них нет.
 type Tunnel struct {
-	mu       sync.Mutex
-	cancel   context.CancelFunc
-	done     chan struct{}
-	current  *client.Client
-	logger   Logger
-	listener StateListener
+	mu        sync.Mutex
+	cancel    context.CancelFunc
+	done      chan struct{}
+	current   *client.Client
+	logger    Logger
+	listener  StateListener
+	protector SocketProtector
 }
 
 // NewTunnel создаёт неподключённый туннель.
@@ -75,6 +90,14 @@ func (t *Tunnel) SetStateListener(l StateListener) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.listener = l
+}
+
+// SetSocketProtector задаёт защиту сокета. На Android вызывать обязательно,
+// до Start, иначе подключение не состоится.
+func (t *Tunnel) SetSocketProtector(p SocketProtector) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.protector = p
 }
 
 // Start поднимает туннель поверх переданного дескриптора и возвращается
@@ -102,7 +125,9 @@ func (t *Tunnel) Start(configJSON string, fd int, mtu int) error {
 	}
 
 	listener := t.listener
-	core := client.NewWithOptions(cfg, client.Options{
+	protector := t.protector
+
+	opts := client.Options{
 		Device: dev,
 		// Адрес, маршруты и DNS уже настроила система при создании туннеля.
 		Network: netconf.Noop{},
@@ -112,7 +137,18 @@ func (t *Tunnel) Start(configJSON string, fd int, mtu int) error {
 				listener.OnState(encodeStatus(s))
 			}
 		},
-	})
+	}
+
+	if protector != nil {
+		opts.ProtectSocket = func(fd uintptr) error {
+			if !protector.Protect(int(fd)) {
+				return fmt.Errorf("приложение не смогло защитить сокет")
+			}
+			return nil
+		}
+	}
+
+	core := client.NewWithOptions(cfg, opts)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

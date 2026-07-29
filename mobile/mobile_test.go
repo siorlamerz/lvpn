@@ -258,3 +258,36 @@ func TestStatusFieldNamesAreStable(t *testing.T) {
 		}
 	}
 }
+
+// failingProtector отказывает в защите сокета.
+type failingProtector struct{}
+
+func (failingProtector) Protect(int) bool { return false }
+
+func TestSocketProtectorFailureStopsConnection(t *testing.T) {
+	tunnel := NewTunnel()
+	listener := &collectingListener{}
+
+	// Без защиты сокета на Android пакеты ушли бы в туннель, который сами
+	// же обслуживают. Отказ защиты обязан прерывать подключение, а не
+	// приводить к молчаливому зацикливанию.
+	tunnel.SetSocketProtector(failingProtector{})
+	tunnel.SetStateListener(listener)
+
+	if err := tunnel.Start(testConfigJSON(t), openTestFD(t), 1400); err != nil {
+		t.Fatalf("запуск: %v", err)
+	}
+	defer tunnel.Stop()
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if raw := listener.last(); raw != "" {
+			s := decodeStatus(t, raw)
+			if s.LastError != "" && strings.Contains(s.LastError, "сокет") {
+				return
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("отказ защиты сокета не отражён в состоянии")
+}

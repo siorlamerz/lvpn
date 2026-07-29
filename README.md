@@ -8,7 +8,11 @@ L3-туннель поверх QUIC-датаграмм с аутентифика
 NAT, полный и раздельный туннель, ротацию ключей, роли, подписки со сроком
 и лимитом трафика, управление доступом без перезапуска.
 
-Развернуть - [DEPLOY.md](DEPLOY.md). Лицензия MIT.
+- Развернуть - [DEPLOY.md](DEPLOY.md)
+- Встроить в мобильное приложение - [MOBILE.md](MOBILE.md)
+- Что планируется - [ROADMAP.md](ROADMAP.md)
+
+Лицензия MIT.
 
 ---
 
@@ -729,6 +733,10 @@ go get github.com/siorlamerz/lvpn/client
 | `device.Device` | читает и пишет IP-пакеты | Linux и macOS - ядро само; остальные - приложение |
 | `netconf.Configurator` | адрес, маршруты, DNS | Linux и macOS - ядро само; мобильные - система |
 
+Есть и третья точка, нужная только на Android: `Options.ProtectSocket`
+выводит сокет ядра из-под туннеля. Без неё `VpnService` завернул бы в
+туннель его же собственные пакеты.
+
 Всё остальное - рукопожатие, шифрование, ротация ключей, переподключение,
 дата-плейн - чистый Go без платформенных зависимостей.
 
@@ -784,18 +792,14 @@ gomobile bind -target=ios -o Lvpn.xcframework github.com/siorlamerz/lvpn/mobile
 
 ```go
 tunnel := mobile.NewTunnel()
-tunnel.SetLogger(appLogger)          // интерфейс с одним методом
-tunnel.SetStateListener(appListener) // получает состояние в виде JSON
+tunnel.SetSocketProtector(p)         // обязательно на Android
+tunnel.SetStateListener(l)
 tunnel.Start(configJSON, fd, mtu)    // не блокирует
-tunnel.Status()                      // JSON со состоянием
 tunnel.Stop()
 ```
 
-`Start` возвращается сразу, не дожидаясь подключения: приложение зовёт его
-из потока интерфейса, и блокировать этот поток нельзя. За ходом дела следят
-через `SetStateListener` или опросом `Status`.
-
-Имена полей в JSON состояния - часть внешнего договора и закреплены тестами.
+Полное руководство со стороны Kotlin и Swift, разбором прав, форматом
+состояния и подводными камнями - [MOBILE.md](MOBILE.md).
 
 ### Напрямую через устройство
 
@@ -974,6 +978,10 @@ setcap cap_net_admin+ep ./lvpn-server
 свои права.
 
 ---
+
+## Планы
+
+Что сделано, что в работе и что осознанно отложено - [ROADMAP.md](ROADMAP.md).
 
 ## Лицензия
 

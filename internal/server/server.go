@@ -243,8 +243,34 @@ func (s *Server) tunLoop(ctx context.Context) error {
 			continue
 		}
 		if err := target.send(frame, noise.FrameData, packet); err != nil {
-			s.log.Debug("не удалось отправить пакет пиру", "peer", target.name, "error", err)
+			s.reportSendError(target, len(packet), err)
 		}
+	}
+}
+
+// reportSendError разбирает, почему пакет не ушёл пиру.
+//
+// Пакет, не влезший в датаграмму, роняется как обычным маршрутизатором,
+// но молчать об этом нельзя: снаружи завышенный MTU выглядит как «интернет
+// не работает» - мелкий трафик ходит, крупный пропадает. Клиент такое
+// замечает у себя, а серверу нужна своя проверка: у него MTU один на всех,
+// и путь до конкретного пира может оказаться уже.
+func (s *Server) reportSendError(p *peer, size int, err error) {
+	var tooLarge *quic.DatagramTooLargeError
+	if !errors.As(err, &tooLarge) {
+		s.log.Debug("не удалось отправить пакет пиру", "peer", p.name, "error", err)
+		return
+	}
+
+	// Предупреждаем один раз на пира, дальше только считаем: на завышенном
+	// MTU такие пакеты идут потоком и залили бы журнал.
+	if p.oversized.Add(1) == 1 {
+		s.log.Warn("пакеты не помещаются в туннель до пира: MTU слишком велик - "+
+			"мелкий трафик пройдёт, крупный будет теряться; уменьшите mtu в конфигурации",
+			"peer", p.name,
+			"mtu", s.cfg.MTU,
+			"размер_пакета", size,
+			"подходит", int(tooLarge.MaxDatagramPayloadSize)-noise.Overhead)
 	}
 }
 
@@ -624,7 +650,7 @@ func (s *Server) route(from *peer, frame, packet []byte) {
 			return
 		}
 		if err := target.send(frame, noise.FrameData, packet); err != nil {
-			s.log.Debug("не удалось переслать пакет", "from", from.name, "to", target.name, "error", err)
+			s.reportSendError(target, len(packet), err)
 		}
 		return
 	}
@@ -782,6 +808,7 @@ func (s *Server) reportStats(ctx context.Context) {
 					"rx_bytes", p.rxBytes.Load(),
 					"tx_bytes", p.txBytes.Load(),
 					"drops", p.rxDrops.Load(),
+					"не_влезло", p.oversized.Load(),
 					"idle", p.idle().Truncate(time.Second),
 				)
 			}

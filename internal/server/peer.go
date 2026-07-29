@@ -32,6 +32,9 @@ type peer struct {
 
 	lastSeen  atomic.Int64 // unix-наносекунды последнего принятого кадра
 	lastRekey atomic.Int64 // unix-наносекунды последней смены ключей
+	// oversized считает пакеты, не влезшие в датаграмму. Растёт, когда MTU
+	// сервера выше того, что держит путь до этого пира.
+	oversized atomic.Uint64
 	rxBytes   atomic.Uint64
 	txBytes   atomic.Uint64
 	rxDrops   atomic.Uint64

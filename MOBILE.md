@@ -37,17 +37,30 @@ go install golang.org/x/mobile/cmd/gomobile@latest
 gomobile init
 ```
 
+Зависимость `golang.org/x/mobile` уже записана в `go.mod` директивой `tool`:
+без неё `gomobile bind` отказывается работать с сообщением
+«requires golang.org/x/mobile in the current module».
+
 ---
 
 ## Сборка библиотеки
 
 ```sh
-gomobile bind -target=android -o lvpn.aar \
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_NDK_HOME="$HOME/Android/Sdk/ndk/26.1.10909125"
+
+gomobile bind -target=android -androidapi 21 -o lvpn.aar \
     github.com/siorlamerz/lvpn/mobile
 
 gomobile bind -target=ios -o Lvpn.xcframework \
     github.com/siorlamerz/lvpn/mobile
 ```
+
+**Флаг `-androidapi 21` обязателен.** По умолчанию gomobile целится в API 16,
+а NDK начиная с 23-й версии поддерживает только 21 и выше. Без флага сборка
+падает с сообщением вида `unsupported API version 16 (not in 21..34)`,
+причём вторая строка про `ndk-bundle/meta/platforms.json` сбивает с толку:
+это запасная попытка найти NDK в устаревшей раскладке, а не причина отказа.
 
 Полученный `.aar` кладётся в `app/libs` и подключается в Gradle,
 `.xcframework` добавляется в проект Xcode.
@@ -55,7 +68,8 @@ gomobile bind -target=ios -o Lvpn.xcframework \
 Собирать можно и под конкретные архитектуры, если размер приложения важен:
 
 ```sh
-gomobile bind -target=android/arm64 -o lvpn.aar github.com/siorlamerz/lvpn/mobile
+gomobile bind -target=android/arm64 -androidapi 21 -o lvpn.aar \
+    github.com/siorlamerz/lvpn/mobile
 ```
 
 Рантайм Go добавляет 5-10 МБ на архитектуру. Для VPN-приложения это
@@ -330,6 +344,24 @@ tunnel.setSocketProtector { fd -> protect(fd) }
 
 Если в состоянии видно, что применённый `mtu` меньше заданного, стоит
 пересоздать туннель с новым значением.
+
+### Сборка не находит NDK
+
+| Сообщение | Причина |
+|---|---|
+| `requires golang.org/x/mobile in the current module` | собираете из чужого модуля; в этом репозитории зависимость уже записана |
+| `unsupported API version 16 (not in 21..34)` | не задан `-androidapi 21` |
+| `no usable NDK` вместе с упоминанием `ndk-bundle` | обычно следствие предыдущей строки, а не отдельная проблема |
+| `toolchain not installed` | не выполнен `gomobile init` |
+
+Проверить, что NDK на месте:
+
+```sh
+ls ~/Android/Sdk/ndk/*/meta/platforms.json
+```
+
+Файл `meta/platforms.json` есть у NDK начиная с 19-й версии. Если его нет,
+NDK устаревший, и его нужно переустановить через `sdkmanager`.
 
 ### Один экземпляр
 

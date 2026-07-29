@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package client
 
@@ -11,7 +11,7 @@ import (
 )
 
 // На платформах без встроенной поддержки устройство и настройку сети даёт
-// приложение: на Android через VpnService, на iOS и macOS через
+// приложение: на Android через VpnService, на iOS через
 // NEPacketTunnelProvider, на Windows через wintun. Ядро туда переносится
 // как есть, но создать устройство за приложение не может.
 
